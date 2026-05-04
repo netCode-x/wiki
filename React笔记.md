@@ -1,14 +1,101 @@
+sk-2fd53548d9ae4b4ebf1fff0ad47c1cdb
+
 # 安装Docker
 
-默认会安装docker-ce-cli，而默认安装时它就是最新版本，所以需要同时指定docker-ce-cli的版本，删除旧版本：[官网地址](https://blog.csdn.net/m0_65992672/article/details/132415703)  或者 [官网地址1](https://blog.csdn.net/jc_hook/article/details/126967930)
+## 安装前准备：清理旧环境
 
-1. 安装依赖包： yum install -y yum-utils device-mffpper-persistent-data lvm2  
-2. 配置yum源： yum-useRefconfig-manager --add-repo http://mirrors.aliyun.com/docker-ce/linux/centos/docker-ce.repo
-3. 选择一个版本进行安装：yum list docker-ce --showduplicates | sort -r
-4. 安装指定版本docker（推荐稳定版本）: sudo  yum install docker-ce-23.0.0-1.el7  docker-ce-cli-23.0.0-1.el7 containerd.io
-5. 更新yum仓库：  yum repolist        打开阿里云：[地址](https://cr.console.aliyun.com/cn-hangzhou/instances/mirrors)   
+为了避免冲突，在安装新版本前，建议先移除系统上可能存在的旧版本 Docker 及相关依赖：
 
-iv. 开启数据包转发，否则无法远程访问处于启动状态的docker容器 
+```cmd
+sudo dnf remove docker \
+                docker-client \
+                docker-client-latest \
+                docker-common \
+                docker-latest \
+                docker-latest-logrotate \
+                docker-logrotate \
+                docker-engine \
+                podman*
+```
+
+## 核心安装步骤
+
+下表汇总了从配置仓库到启动验证的完整流程：
+
+| 步骤               | 操作说明                                                     | 关键命令                                                     |
+| :----------------- | :----------------------------------------------------------- | :----------------------------------------------------------- |
+| **1. 安装依赖**    | 安装 `yum-utils` 等工具包，并**禁用 CentOS 8 默认的容器模块**（`podman`），以避免冲突。 | bash<br/>sudo dnf install -y yum-utils device-mapper-persistent-data lvm2<br/>sudo dnf module disable container-tools -y<br/> |
+| **2. 添加仓库**    | 添加 Docker 官方仓库。为避免网络问题，建议使用**国内镜像源**（如阿里云），速度更快更稳定。 | bash <br/># 推荐使用阿里云镜像源 <br/>sudo yum-config-manager --add-repo https://mirrors.aliyun.com/docker-ce/linux/centos/docker-ce.repo   <br/> |
+| **3. 安装 Docker** | 执行安装命令。由于 CentOS 8 已停止维护，强烈建议加上 **`--nobest`** 参数，让系统自动选择兼容性最佳的可用版本，避免因依赖问题导致安装失败。 | bash <br/>sudo yum install -y docker-ce docker-ce-cli containerd.io --nobest <br/> |
+| **4. 启动与验证**  | 启动 Docker 服务并设置开机自启，最后运行 `hello-world` 容器来验证安装是否成功。 | bash<br/>sudo systemctl enable --now docker<br/>sudo docker run --rm hello-world<br/> |
+
+```cmd
+彻底清除模块化数据
+# 1. 1. 准备工作：添加 Docker 仓库，首先，确保你的 Rocky Linux 8 系统已配置 Docker 的官方 YUM 仓库。由于你的系统刚从 CentOS 8 迁移过来，这一步可能已经完成，但检查一下更稳妥
+   # 安装仓库管理工具，
+sudo dnf install -y yum-utils
+
+   # 添加 Docker 官方仓库（Rocky Linux 可直接兼容 CentOS 的仓库[citation:1][citation:10]）
+
+sudo yum-config-manager --add-repo https://mirrors.aliyun.com/docker-ce/linux/centos/docker-ce.repo
+
+sudo yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+
+sudo sed -i 's|https://download.docker.com/linux/centos|https://mirrors.aliyun.com/docker-ce/linux/centos|g' /etc/yum.repos.d/docker-ce.repo
+
+
+# Rocky Linux 8 的模块化（modularity）元数据出现了混乱
+   移除冲突的包
+      sudo dnf remove -y container-selinux fuse-overlayfs libslirp slirp4netns
+   重置相关的模块流
+# 禁用并重置 container-tools 模块
+      sudo dnf module reset -y container-tools
+      sudo dnf module disable -y container-tools
+   清理 DNF 缓存并重建
+      sudo dnf clean all
+      sudo dnf makecache
+
+# 2.找到确切的版本字符串后,就可以安装你指定的版本了。命令需要包含 docker-ce、docker-ce-cli 和 containerd.io 这三个核心组件
+sudo dnf install -y docker-ce-3:20.10.24-3.el8 docker-ce-cli-20.10.24-3.el8 containerd.io
+
+# 或者 开始安装docker
+sudo yum install docker-ce-3:20.10.24-3.el8 \
+                 docker-ce-cli-1:20.10.24-3.el8 \
+                 containerd.io-1.6.28-3.1.el8 \
+                 --nobest
+
+# 3. 启动 Docker 并设置开机自启
+# 启动并设置开机自启
+sudo systemctl start docker
+sudo systemctl enable docker
+
+# 核验版本
+docker --version
+
+# 配置镜像加速器 : https://github.com/DaoCloud/public-image-mirror
+sudo vi /etc/docker/daemon.json
+{
+  "registry-mirrors": [
+    "https://docker.m.daocloud.io"
+  ]
+}
+sudo systemctl daemon-reload
+sudo systemctl restart docker
+配置生效后，当你执行 docker pull mysql 时，实际的请求流程就变成了：
+   docker pull mysql ➔ Docker 尝试连接 registry-1.docker.io ➔ 被 registry-mirrors 拦截 ➔ 自动转向 docker.m.daocloud.io ➔ 从 DaoCloud 镜像站下载
+
+网易云：https://hub-mirror.c.163.com（老牌，比较稳定）。
+
+中科大：https://docker.mirrors.ustc.edu.cn（高校源，速度快但有时限流）
+
+
+docker info | grep -A 5 "Registry Mirrors"
+
+如果还是失败，那么采用最后方式
+docker pull docker.m.daocloud.io/library/redis:latest
+```
+
+开启数据包转发，否则无法远程访问处于启动状态的docker容器 
 	          vim /usr/lib/sysctl.d/50-default.conf  或者    /etc/sysctl.conf 文件：
 	          默认值为0，表示禁止数据包转发，1 表示允许   net.ipv4.ip_forward =1，
 
@@ -103,59 +190,203 @@ rpm -e --nodeps mariadb-libs   //卸载mariadb
 1.  下载  [mysqld  ]( https://downloads.mysql.com/archives/community/)   根据最新资料（截至2025年中），**MySQL  8.0.42   LTS** 是当前最为稳定且推荐的版本。
 
 ````cmd
-1.rpm -ivh mysql-community-common
-2.rpm -ivh mysql-community-client
-3.rpm -ivh mysql-community-libs
-4.rpm -ivh mysql-community-serve
-
-使用 rpm 命令按照依赖关系依次安装。一般推荐的安装顺序是 common -> client-plugins -> libs -> client -> server
-cat /var/log/mysqld.log | grep 'password'  查看初始密码
-
-SET GLOBAL validate_password.policy=0;   //关闭密码策略
-SET GLOBAL validate_password.policy=LOW;   //设置密码低安全等级
-SET GLOBAL validate_password.length=4;        //设置密码最小长度设为4
+拉取 MySQL 镜像
+  # 拉取最新版本
+docker pull mysql:latest (8.0.42)
 
 
-ALTER USER 'root'@'localhost' IDENTIFIED BY 'TS112233';   //修改密码
-FLUSH PRIVILEGES;    // 重新加载权限表，确保新密码立即生效。
+设置挂载路径
+# 1. 创建目录
+mkdir -p /mysql-data/custom/data
+mkdir -p /mysql-data/custom/config
+mkdir -p /mysql-data/logs
 
-首先，查看当前的密码策略
-SHOW VARIABLES LIKE 'validate_password%';
-
-如果使用root用户设置为远程登录
-ALTER USER 'root'@'localhost' IDENTIFIED  BY 'Ts112233.';
-FLUSH PRIVILEGES;  //使更改生效
-
-
-可以按照要求修改为复杂密码，也可以配置密码策略方式来进行降低安全策略（不推荐）
-
-SET GLOBAL validate_password.policy=0;   //关闭密码策略
-SET GLOBAL validate_password.policy=LOW;   //设置密码低安全等级
-SET GLOBAL validate_password.length=4;        //设置密码最小长度设为4
+# 2. 设置正确的权限（MySQL 容器内用户 UID 通常是 999）
+chown -R 999:999 /mysql-data/custom/data
+chown -R 999:999 /mysql-data/custom/config
 
 
+运行 MySQL 容器
+
+# 启动命令
+  docker run -d \
+  --name mysql \
+  --restart unless-stopped \
+  --memory="2g" \
+  --cpus="2" \
+  -p 3306:3306 \
+  -v /mysql-data/data:/var/lib/mysql \
+  -v /mysql-data/config:/etc/mysql/conf.d \
+  -v /mysql-data/logs:/var/log/mysql \
+  -e MYSQL_ROOT_PASSWORD=1234 \
+  -e MYSQL_DATABASE=codebit \
+  -e MYSQL_USER=user \
+  -e MYSQL_PASSWORD=1234 \
+  -e TZ=Asia/Shanghai \
+  mysql:8.0.42 \
+  --bind-address=0.0.0.0 \
+  --character-set-server=utf8mb4 \
+  --collation-server=utf8mb4_unicode_ci \
+  --max_connections=500 \
+  --innodb_buffer_pool_size=1G \
+  --slow_query_log=1 \
+  --slow_query_log_file=/var/log/mysql/slow.log \
+  --long_query_time=2
 
 
--- root用户设置为远程登录 如果不存在 '%' 的 root 用户，则创建（使用你的密码）
-CREATE USER 'root'@'%' IDENTIFIED BY '你的强密码';
+配置远程访问权限
+
+# 进入容器
+docker exec -it mysql mysql -uroot -p1234
+
+# 在 MySQL 中执行
+ALTER USER 'root'@'%' IDENTIFIED WITH mysql_native_password BY '1234';
+GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION;
 FLUSH PRIVILEGES;
-
-推荐：仅授予mysql库权限（最小权限原则）
-GRANT ALL PRIVILEGES ON mysql.* TO 'root'@'%';
-
--- 或（测试环境）：授予全局权限（谨慎！）
-GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITGRANT OPTION;
-# 4. 刷新权限
-FLUSH PRIVILEGES;
+EXIT;
 ````
 
-
-
-
-
-
-
 ## redis 安装
+
+```cmd
+拉取：
+ docker pull redis:latest
+ 
+ 配置文件（生产推荐）
+ =====================================================================================
+# 创建配置文件
+cat > /redis-data/redis.conf <<'EOF'
+# 网络配置 - 允许远程连接
+bind 0.0.0.0
+port 6379
+protected-mode no
+tcp-backlog 511
+timeout 0
+tcp-keepalive 300
+
+# 安全配置 - 必须设置密码（远程连接必备）
+requirepass yangkaihu@1
+
+# 持久化配置
+appendonly yes
+appendfsync everysec
+appendfilename "appendonly.aof"
+
+# RDB 配置
+save 900 1
+save 300 10
+save 60 10000
+stop-writes-on-bgsave-error no
+rdbcompression yes
+rdbchecksum yes
+dbfilename "dump.rdb"
+
+# 内存管理
+maxmemory 2gb
+maxmemory-policy allkeys-lru
+
+# 日志配置
+loglevel notice
+logfile ""
+
+# 慢查询日志
+slowlog-log-slower-than 10000
+slowlog-max-len 128
+
+# 性能优化
+databases 16
+EOF
+======================================================================================
+chmod 644 /redis-data/redis.conf
+chown -R 999:999 /redis-data
+修改完后：重启： docker restart redis
+# 启动容器
+docker run -d \
+  --name redis \
+  --restart unless-stopped \
+  -p 6379:6379 \
+  -v /redis-data:/data \
+  -v /redis-data/redis.conf:/usr/local/etc/redis/redis.conf \
+  redis:latest \
+  redis-server /usr/local/etc/redis/redis.conf
+```
+
+```sh
+或者脚本模式
+
+#!/bin/bash
+
+# --- 1. 前置系统调优 (需要 root 权限) ---
+# 优化内存分配策略，避免 fork 失败 [citation:4][citation:9]
+sysctl -w vm.overcommit_memory=1
+echo 'vm.overcommit_memory=1' >> /etc/sysctl.conf
+
+# 禁用透明大页，降低延迟 [citation:4][citation:9]
+echo never > /sys/kernel/mm/transparent_hugepage/enabled
+# 将禁用命令加入 rc.local 保证重启后生效
+echo 'echo never > /sys/kernel/mm/transparent_hugepage/enabled' >> /etc/rc.local
+
+# --- 2. 创建必要的目录结构 ---
+mkdir -p /redis-data/{data,conf,logs}
+chown -R 999:999 /redis-data # Redis 容器内默认使用 uid 999
+
+# --- 3. 生成优化后的配置文件 ---
+cat > /redis-data/conf/redis.conf <<EOF
+# 网络配置
+port 6379
+bind 0.0.0.0
+tcp-backlog 1024                    # 高并发下提升连接队列长度 [citation:7]
+tcp-keepalive 60                    # 检测死连接 [citation:7]
+
+# 安全配置 (生产环境必选)
+requirepass your-strong-password-here   # 设置强密码
+rename-command CONFIG "CONFIG_CMD"      # 重命名危险命令，防止误操作 [citation:1]
+rename-command FLUSHALL "FLUSHALL_CMD"
+
+# 内存管理 (Critical)
+maxmemory 4gb                       # 根据服务器实际内存的 3/4 设置 [citation:7][citation:9]
+maxmemory-policy allkeys-lru        # 缓存场景推荐策略 [citation:7][citation:9]
+
+# 持久化配置 (混合模式，兼顾性能与数据安全)
+save 900 1                          # RDB 快照策略 [citation:7][citation:8]
+save 300 10
+save 60 10000
+rdbcompression yes
+dbfilename dump.rdb
+
+appendonly yes                      # 开启 AOF 持久化 [citation:8]
+appendfsync everysec                # 每秒同步，最多丢1秒数据 [citation:7][citation:8]
+appendfilename "appendonly.aof"
+auto-aof-rewrite-percentage 100
+auto-aof-rewrite-min-size 64mb
+aof-use-rdb-preamble yes            # 开启混合持久化 (Redis 4.0+) [citation:8]
+
+# 慢查询日志
+slowlog-log-slower-than 10000       # 记录耗时超过10毫秒的操作 [citation:7]
+slowlog-max-len 128
+
+# 其他优化
+databases 16
+stop-writes-on-bgsave-error no     # 磁盘故障时，允许继续写入，避免服务不可用 [citation:7]
+EOF
+
+# --- 4. 运行 Docker 容器 ---
+docker run -d \
+  --name redis \
+  --restart unless-stopped \
+  --memory="6g" \
+  --cpus="4" \
+  -p 6379:6379 \
+  -v /redis-data/data:/data \
+  -v /redis-data/conf/redis.conf:/usr/local/etc/redis/redis.conf \
+  -v /redis-data/logs:/var/log/redis \
+  redis:latest \
+  redis-server /usr/local/etc/redis/redis.conf
+
+echo "Redis 生产环境容器已启动。"
+```
+
+
 
 
 
@@ -317,6 +548,81 @@ jemalloc-bg-thread yes
 
 
 
+## 部署Ollama
+
+
+
+1. 下载 go 语言支持 [go 官网下载页面](https://go.dev/dl/)  
+
+2. 解压： sudo tar -C /usr/local -xzf go1.22.5.linux-amd64.tar.gz
+
+3. ```cmd
+   export PATH=$PATH:/usr/local/go/bin
+   ```
+
+4. go version
+
+或者 使用docker 部署
+
+```cmd
+1. 拉取： 
+docker pull ollama/ollama
+
+2. 启动容器： 
+
+docker run -d \
+  --name ollama \
+  -p 11434:11434 \
+  -v ollama_data:/root/.ollama \
+  -e OLLAMA_HOST=0.0.0.0 \
+  --restart unless-stopped \
+  ollama/ollama
+  
+3. 验证是否成功
+# 查看容器状态，应该能看到 'ollama' 这个容器是 'Up' 状态
+docker ps
+
+# 查看 Ollama 的 API 是否响应，返回空列表说明服务正常[citation:3]
+curl http://192.168.100.101:11434/api/tags
+
+拉取并运行一个模型
+     Ollama 本身只是个运行平台，它需要具体的模型才能聊天。最火的开源模型之一就是 DeepSeek-R1，你可以根据自己的电脑配置来选择不同“尺寸”的版本
+
+     对于初次尝试，推荐从 1.5b 版本开始，它下载快、占用资源少 ,
+     进入 Ollama 容器并拉取模型
+# 这里以 1.5b 模型的轻量版为例，体积小，下载快
+sh: docker exec -it ollama ollama pull deepseek-r1:1.5b
+
+看到 success 的字样，就说明模型下载完成.和模型聊聊天,下载成功后，可以直接在终端里和它互动，看看效果
+docker exec -it ollama ollama run deepseek-r1:1.5b
+
+看到 >>> 符号后，就可以开始打字提问了。想退出对话时，按 Ctrl + D 就行
+进阶玩法：给它装个图形界面
+
+
+给它装个图形界面
+# 1. 拉取 Open WebUI 的镜像
+docker pull ghcr.io/open-webui/open-webui:main
+
+# 2. 运行 Open WebUI 容器，让它连上刚才启动的 Ollama
+docker run -d \
+  -p 3000:8080 \
+  -v open-webui:/app/backend/data \
+  -e OLLAMA_BASE_URL=http://192.168.100.101:11434 \
+  --name open-webui \
+  --restart always \
+  ghcr.io/open-webui/open-webui:main
+  
+  等 10-15 秒后，执行这个命令确认状态
+  docker ps --filter "name=open-webui"
+```
+
+1.  配置到Continue 插件
+
+
+
+
+
 
 
 
@@ -340,21 +646,14 @@ jemalloc-bg-thread yes
 * git pull origin master  上传之前，需要pull 跟新一下，将远程仓库中的文件更新到本地仓库中
 * git push -u origin master  推送到远程仓库中
 
-【流程】 （workspace）工作区 --> 添加到 （stagin）暂存区 --> 提交到 （local repository） 本地库（版本库）--> 推送至 （remote repositroy） 远程仓库中
-* git fetch   从远程花去最新到本地，不会进行合并操作
+【流程】 （workspace）工作区 --> 添加到 （stagin）暂存区 --> 提交到 （local repository） 本地仓库（版本库）--> 推送至 （remote repositroy） 远程仓库中
+* git fetch   从远程拉取最新到本地，不会进行合并操作
 * git pull (相当于idea 中 的 update)  从远程抓取最新到本地，并进行合并（merge）（git pull = git fetch + git merge）
 
 merge:  作用是分支合并，将其他分支的内容合并到当前分支上
 *开发分支 （dev）  上的代码达到上线的标准后，要合并到master 分支上
 
-1. git checkout dev
-2. git pull (origin master)
-3. git checkout master  已经切换到了主分支上
-4. git merge dev
-5. git push (-u origin master)
 
-
-1. 查看分支  git branch -a/-r
 
 ## 分支切换与隐藏
 切换分支遇到问题
@@ -368,7 +667,7 @@ merge:  作用是分支合并，将其他分支的内容合并到当前分支上
 
 ## Linux 安装
 
-1.  下载： [VM](https://www.sysgeek.cn/install-vmware-workstation-pro/#0-下载-vmware-workstation-pro-个人免费版) 和 镜像 [centos7](https://wiki.centos.org/Download.html) [centos7](https://vault.centos.org/7.6.1810/isos/x86_64/) [阿里镜像](https://mirrors.aliyun.com/centos/7/isos/x86_64/)
+1.  下载： [VM](https://www.sysgeek.cn/install-vmware-workstation-pro/#0-下载-vmware-workstation-pro-个人免费版) 和 镜像 [centos8](https://wiki.centos.org/Download.html) [centos8](https://vault.centos.org/7.6.1810/isos/x86_64/) [阿里镜像 ](https://mirrors.aliyun.com/centos/7/isos/x86_64/)    或者 安装[RockeyLinux](https://rockylinux.org/download)
 
 ```markdown
 最新密匙
@@ -391,35 +690,147 @@ DNS1=8.8.8.8 #网卡DNS地址
 重启使其生效。使用命令：service network restart / systemctl restart network
 ```
 
-3. 修改yum 源
-   1. 下载 [wget](https://mirrors.aliyun.com/centos/7.9.2009/os/x86_64/Packages/) 并安装rpm -ivh  xxx.rpm  
 
-```markdown
-将yum源设置为国内镜像站点。国内主要开源的开源镜像站点应该是网易和阿里云
-    修改CentOS默认yum源为mirrors.aliyun.com
-              ◊ 1、首先备份系统自带yum源配置文件/etc/yum.repos.d/CentOS-Base.repo
-                        } mv /etc/yum.repos.d/CentOS-Base.repo /etc/yum.repos.d/CentOS-Base.repo.backup
-              ◊ 2、下载ailiyun的yum源配置文件到/etc/yum.repos.d/
-                        } wget -O /etc/yum.repos.d/CentOS-Base.repo http://mirrors.aliyun.com/repo/Centos-7.repo
-              ◊ 3、运行yum makecache生成缓存
-                        } yum makecache  
-              ◊ 4、这时候再更新系统就会看到以下mirrors.aliyun.com信息 
-                        } yum -y update          
+
+##  CentOS 8 迁移到 Rocky Linux 8
+
+#### 迁移步骤详解
+
+下表汇总了从 CentOS 8 迁移到 Rocky Linux 8 的核心步骤和命令，你可以对照执行。
+
+| 步骤                          | 操作说明                                                     | 关键命令                                                     |
+| :---------------------------- | :----------------------------------------------------------- | :----------------------------------------------------------- |
+| **1. 备份系统 (极其重要)**    | 迁移操作存在风险，务必通过备份系统或快照等方式，备份所有重要数据和应用配置。 | 参考说明，使用系统快照、`dd` 或 `tar` 等工具进行备份。       |
+| **2. 更新当前 CentOS 8 系统** | 将现有的 CentOS 8 系统更新到最新状态，以减少潜在的包冲突。   | bash   <br/>sudo dnf update -y   <br/>sudo reboot   <br/>    |
+| **3. 下载并准备迁移脚本**     | 下载 Rocky Linux 官方提供的 `migrate2rocky.sh` 脚本，并为其添加可执行权限。 | bash           <br/># 下载脚本  <br/>curl https://github.com/rocky-linux/rocky-tools/blob/main/migrate2rocky/migrate2rocky.sh -o migrate2rocky.sh    <br/># 添加执行权限  （Centos-base.repo 要 原来的）        <br/>chmod +x migrate2rocky.sh      <br/> |
+| **4. 执行迁移**               | 运行脚本，并添加 `-r` 参数。脚本会自动将 CentOS 的仓库和软件包替换为 Rocky Linux 的版本。 | `bash<br/>sudo ./migrate2rocky.sh -r<br/>                    |
+| **5. 重启系统**               | 脚本执行完毕并显示 "Complete!" 后，重启系统以加载新的内核和配置。 | `bash<br/>sudo reboot<br/>`                                  |
+| **6. 验证迁移结果**           | 重启后，登录系统并检查 OS 版本和内核，确认已成功迁移至 Rocky Linux。 | bash      <br/> cat /etc/redhat-release    <br/>hostnamectl     <br/>uname -r     <br/> |
+
+####  重要注意事项
+
+在开始迁移前，有几个关键点需要你特别留意：
+
+- **备份是重中之重**：虽然 `migrate2rocky` 脚本在大多数情况下能稳定工作，但任何系统级操作都存在风险。**请务必在操作前完成整个系统或关键数据的完整备份**。
+- **在生产环境谨慎操作**：如果你的 CentOS 8 是生产服务器，强烈建议**先在预生产环境或测试机上进行演练**，确认所有应用和服务兼容后再对生产环境进行操作。
+- **处理第三方软件**：迁移后，系统核心库可能会升级。对于自己编译或第三方提供的非标准软件（如通过源码安装或特定 `.tar.gz` 包分发的），迁移后务必进行充分的功能测试，确保其在新系统上运行正常。
+
+#### 恢复 CentOS 8 原始仓库配置
+
+```cmd
+# 1. 备份当前仓库配置
+sudo mkdir -p /root/yum-backup
+sudo cp -r /etc/yum.repos.d/* /root/yum-backup/
+
+# 2. 删除所有现有仓库文件
+sudo rm -f /etc/yum.repos.d/*
+
+# 3. 彻底清理并替换仓库文件（最后手段），方案二因为网络或依赖问题也失败了，我们可以尝试手动替换文件，但请注意，这有一定风险，强烈建议做好系统快照或备份
+
+将备份的恢复
+
+# 4. 清理缓存
+sudo dnf clean all
+sudo dnf makecache
+
+# 安装 yum-utils（脚本需要这个工具）
+sudo dnf install -y yum-utils
 ```
 
-1. 安装上传下载工具： yum -y install lrzsz 
+3. 更新Rocky centOs 8   的  yum 源
+   1. 下载 [wget](https://mirrors.aliyun.com/centos/7.9.2009/os/x86_64/Packages/) 并安装rpm -ivh  xxx.rpm  
 
-2.  Linux 系统 必须安装：yum -y install glibc.i686
+```cmd
+重建 Rocky Linux 8 官方源配置文件，请按顺序执行以下命令。我会直接使用阿里云的镜像地址，一步到位。
 
-3.  **配置SELinux**（**为Linux系统提供精细的权限控制，打破了传统 root 用户无所不能的局面**）：  `/etc/selinux/config` 文件，将 `SELINUX=enforcing` 改为 `SELINUX=disabled` 
+第1步：创建 BaseOS 仓库文件
+cat > /etc/yum.repos.d/Rocky-BaseOS.repo << 'EOF'
+[baseos]
+name=Rocky Linux $releasever - BaseOS
+baseurl=https://mirrors.aliyun.com/rockylinux/$releasever/BaseOS/$basearch/os/
+gpgcheck=1
+enabled=1
+gpgkey=https://mirrors.aliyun.com/rockylinux/RPM-GPG-KEY-Rocky-8
+EOF
+第2步：创建 AppStream 仓库文件
+cat > /etc/yum.repos.d/Rocky-AppStream.repo << 'EOF'
+[appstream]
+name=Rocky Linux $releasever - AppStream
+baseurl=https://mirrors.aliyun.com/rockylinux/$releasever/AppStream/$basearch/os/
+gpgcheck=1
+enabled=1
+gpgkey=https://mirrors.aliyun.com/rockylinux/RPM-GPG-KEY-Rocky-8
+EOF
+第3步：创建 Extras 仓库文件
+cat > /etc/yum.repos.d/Rocky-Extras.repo << 'EOF'
+[extras]
+name=Rocky Linux $releasever - Extras
+baseurl=https://mirrors.aliyun.com/rockylinux/$releasever/extras/$basearch/os/
+gpgcheck=1
+enabled=1
+gpgkey=https://mirrors.aliyun.com/rockylinux/RPM-GPG-KEY-Rocky-8
+EOF
+第4步：创建 PowerTools 仓库文件（可选，但很多依赖需要它）
 
-4.  Linux 上安装找不到无用包解决方案： yum -y install epel-release
+cat > /etc/yum.repos.d/Rocky-PowerTools.repo << 'EOF'
+[powertools]
+name=Rocky Linux $releasever - PowerTools
+baseurl=https://mirrors.aliyun.com/rockylinux/$releasever/PowerTools/$basearch/os/
+gpgcheck=1
+enabled=1
+gpgkey=https://mirrors.aliyun.com/rockylinux/RPM-GPG-KEY-Rocky-8
+EOF
+
+第5步：清理并禁用旧的 CentOS 源
+
+# 清理所有旧的缓存
+sudo dnf clean all
+
+# 把之前残留的 CentOS 源文件移走（如果存在的话）
+sudo mv /etc/yum.repos.d/CentOS-*.repo /etc/yum.repos.d/backup/ 2>/dev/null
+
+# 删除之前那个有问题的 aliyun-rocky.repo（如果还在）
+sudo rm -f /etc/yum.repos.d/aliyun-rocky.repo
+
+第6步：重建缓存并验证
+# 重新建立元数据缓存
+sudo dnf makecache
+
+# 查看现在启用的仓库
+dnf repolist
+
+预期结果
+现在你应该看到类似这样的输出：
+
+repo id                 repo name
+appstream               Rocky Linux 8 - AppStream
+baseos                  Rocky Linux 8 - BaseOS
+extras                  Rocky Linux 8 - Extras
+powertools              Rocky Linux 8 - PowerTools
+所有 repo name 都应该以 Rocky Linux 8 开头，不再有任何 CentOS 字样。
+
+最后建议
+验证成功后，建议执行一次完整的系统更新，以确保所有软件包都与新的 Rocky Linux 8.10 仓库完全同步：
+sudo dnf -y update
+更新完成后，建议重启系统：
+sudo reboot
+```
+
+1.  Linux 系统 必须安装：dnf -y install glibc.i686
+
+2.  **配置SELinux**（**为Linux系统提供精细的权限控制，打破了传统 root 用户无所不能的局面**）：  `/etc/selinux/config` 文件，将 `SELINUX=enforcing` 改为 `SELINUX=disabled` 
+
+3.  Linux 上安装找不到无用包解决方案： dnf -y install epel-release
 
     
 
     
 
-## 配置防火墙
+    
+
+
+
+## 防火墙
 
 > Linux防火墙类型主要有iptables和firewalld两种
 >
@@ -462,35 +873,61 @@ Firewalld 端口转发
 // export CLASSPATH=.:$JAVA_HOME/lib/dt.jar:$JAVA_HOME/lib/tools.jar             
 ```
 
+
+
+### 修复 EPEL 仓库
+
+```
+# 备份原有配置
+sudo cp /etc/yum.repos.d/epel.repo /etc/yum.repos.d/epel.repo.bak
+
+# 编辑 epel 仓库配置
+sudo sed -i 's/metalink=/#metalink=/g' /etc/yum.repos.d/epel.repo
+sudo sed -i 's/#baseurl=/baseurl=/g' /etc/yum.repos.d/epel.repo
+sudo sed -i 's/download.example/pub/' /etc/yum.repos.d/epel.repo
+```
+
+```cmd
+
+
+# 或者直接替换为阿里云的 EPEL Vault 源
+sudo cat > /etc/yum.repos.d/epel.repo << 'EOF'
+[epel]
+name=Extra Packages for Enterprise Linux $releasever - $basearch
+baseurl=https://mirrors.aliyun.com/epel-archive/8/Everything/$basearch/
+enabled=1
+gpgcheck=0
+EOF
+
+# 清理缓存
+sudo dnf clean all
+sudo dnf makecache
+```
+
 5.  处理Linux上时间不同步问题
-   1. 查看服务器是否安装了ntp， 系统默认安装了 ntpdate    rpm -qa | grep ntp 
-   2. 安装ntp , ntpdate 已系统默认安装过    yum install -y ntp
-   3. 修改vi /etc/ntp.conf 配置文件
+   1. 修改vi /etc/ntp.conf 配置文件
 
 ```markdown
-    server 0.centos.pool.ntp.org iburst
-    server 1.centos.pool.ntp.org iburst
-    server 2.centos.pool.ntp.org iburst
-    server 3.centos.pool.ntp.org iburst
-然后在下面添加这几行：
-    server 0.cn.pool.ntp.org iburst
-    server 1.cn.pool.ntp.org iburst
-    server 2.cn.pool.ntp.org iburst
-    server 3.cn.pool.ntp.org iburst
-4. 启动ntp 服务(systemctl restart/enable ntpd.service)，并开机自启， 
-    查看是否同步： ntpq -p
-    开启默认端口： 123/tcp
+Chrony 是 CentOS 8 默认的时间同步工具，性能比 ntp 更好，尤其是在虚拟机环境中。你的系统很可能已经预装了它，可以直接使用：
+# 1. 检查是否已安装
+rpm -qa | grep chrony
 
+# 2. 如果没有，安装 chrony
+sudo dnf install -y chrony
+
+# 3. 启动并设置开机自启
+sudo systemctl enable --now chronyd
+
+# 4. 检查同步状态
+chronyc sources -v
 ```
 
 ## 环境开发配置
 
-1. 安装ntp , ntpdate 已系统默认安装过
-2. 接着进行一个个删除包，输入：rpm -e --nodeps +包名
-3. 最后再次：rpm -qa | grep java检查是否删除完即可去[oraclejdk](https://www.oracle.com/java/technologies/downloads/#java8) 官网下载  
-4. 使用命令解压： tar -xvf jdk-8u341-linux-x64.tar.gz
-5. 配置环境变量： 用vim /etc/profile进入编辑状态，加入下边这段配置
-6. 重新加载配置，输入：source /etc/profile
+1. 接着进行一个个删除包，输入：rpm -e --nodeps +包名
+2. 最后再次：rpm -qa | grep java检查是否删除完即可去[oraclejdk](https://www.oracle.com/java/technologies/downloads/#java8) 官网下载  
+3. 配置环境变量： 用vim /etc/profile进入编辑状态，加入下边这段配置
+4. 重新加载配置，输入：source /etc/profile
 
 ```markdown
 export JAVA_HOME=/opt/devtools/jdk1.8.0_341
@@ -499,9 +936,7 @@ export PATH=$JAVA_HOME/bin:$PATH
 export CLASSPATH=.:$JAVA_HOME/lib/dt.jar:$JAVA_HOME/lib/tools.jar
 ```
 
-- **/etc — 系统配置核心**
-- **/var/log**，各种服务日志全部存放此处；邮件、缓存、队列等内容也在此目录下维护
-- **/bin、/usr/bin**：供普通用户使用的基础指令（如 `ls` 位于 `/bin/ls`  **/sbin、/usr/sbin**：系统管理指令，主要由 root 使用。
+
 
 ## linux有两台主机 之间免密配置
 
@@ -571,6 +1006,12 @@ export CLASSPATH=.:$JAVA_HOME/lib/dt.jar:$JAVA_HOME/lib/tools.jar
 
 
 
+
+
+
+
+
+
 # 部署Nexue 私服
 
 ### 方案选型
@@ -593,6 +1034,12 @@ export CLASSPATH=.:$JAVA_HOME/lib/dt.jar:$JAVA_HOME/lib/tools.jar
 
 - JDK：Nexus 3.70+ 版本需要 **JDK 17**，旧版本可用 JDK 8
 - 操作系统：Linux（推荐）、Windows、macOS
+
+
+
+
+
+
 
 ### Linux 二进制部署（无 Docker 环境）
 
@@ -966,16 +1413,34 @@ xml
 
 > Nexus 私服的核心工作流程： **Maven 客户端 → Nexus 私服 → 远程公共仓库**
 >
-> - 你要把这个项目当作“类库”给别人用，打包时**绝对不能**用 `spring-boot-maven-plugin`。应该用普通的 `maven-jar-plugin`
+> - 你要把这个项目当作“类库”给别人用，打包时**绝对不能**用 `spring-boot-maven-plugin`。应该用普通jar `maven-jar-plugin`   或者 **`maven-shade-plugin`**：专为**制作库的 FatJar** 设计，它会将所有依赖的类**重命名后直接解压**到你的 Jar 根目录下，并且不会创建任何特殊结构。这样，Maven 就能读取到所有类了
+>
+>   ```xml
+>   <plugin>
+>       <groupId>org.apache.maven.plugins</groupId>
+>       <artifactId>maven-shade-plugin</artifactId>
+>       <version>3.5.0</version>
+>       <executions>
+>           <execution>
+>               <phase>package</phase>
+>               <goals>
+>                   <goal>shade</goal>
+>               </goals>
+>           </execution>
+>       </executions>
+>   </plugin>
+>   ```
+>
+>   
 >
 > - 同时，在要被引入的依赖源码中 需要配置自动配置类, 这样做的目的是在引入maven 后， 就不用手动去获取bean 对象了
 >
 > - ```java
 >   package com.captcha.api.config;
->   
+>     
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->   
+>     
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
@@ -1027,6 +1492,98 @@ xml
 搭建完成后，你的项目就成为了一个 Maven 仓库地址，团队成员只需在 `pom.xml` 中配置依赖即可使用。
 
 如果需要进一步了解 Nexus 的权限管理、LDAP 集成或备份策略，请告诉我！
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
