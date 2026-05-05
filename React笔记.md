@@ -914,7 +914,7 @@ docker run -d \
 -  git config --global alias.tree-full "log --graph --all --pretty=format:'%h %ad %s (%an) %d' --date=short"
 - 或   git config --global alias.tree "log --graph --all --oneline --decorate"
 
-![image-20260505110052142](./assets/image-20260505110052142.png)
+<img width="1181" height="311" alt="image" src="https://github.com/user-attachments/assets/53d54aee-5ef5-4cdc-b6a9-c3fb0a9accdc" />
 
 **一句话总结规律：**
 
