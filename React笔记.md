@@ -2,7 +2,7 @@ sk-2fd53548d9ae4b4ebf1fff0ad47c1cdb
 
 # 安装Docker
 
-## 安装前准备：清理旧环境
+### 安装前准备：清理旧环境
 
 为了避免冲突，在安装新版本前，建议先移除系统上可能存在的旧版本 Docker 及相关依赖：
 
@@ -18,7 +18,7 @@ sudo dnf remove docker \
                 podman*
 ```
 
-## 核心安装步骤
+### 核心安装步骤
 
 下表汇总了从配置仓库到启动验证的完整流程：
 
@@ -108,7 +108,7 @@ net.ipv6.conf.all.forwarding = 1
 
 
 
-## 安装docker-compose: 
+### 安装docker-compose: 
 0. curl -L https://github.com/docker/compose/releases/download/v2.39.2/docker-compose-linux-x86_64 -o /usr/local/bin/docker-compose
 
 1. 添加执行权限 chmod +x /usr/local/bin/docker-compose
@@ -126,15 +126,276 @@ net.ipv6.conf.all.forwarding = 1
 
 [docker 指令](https://blog.csdn.net/Pan_peter/article/details/128860771)
 
+### 远程管理docker
+
+> 直接暴露Docker的2375端口存在严重风险，因为任何能连接到该端口的人，都能以`root`权限操控你的整个主机。因此，**强烈建议**不要在生产环境或公网中这样操作。下文会介绍相对安全的方法
+
+#### 方案一：为Docker配置安全的TLS连接（推荐）
+
+这是最安全可靠的方式，通过TLS（传输层安全协议）证书对通信进行加密和身份验证。配置完成后，默认端口是**2376**
+
+**第一步：在Linux服务器上生成证书并修改配置**: 在Linux服务器上用OpenSSL生成证书
+
+```cmd
+1.1 创建证书存放目录
+mkdir -p /etc/docker/certs
+cd /etc/docker/certs
+
+1.2 生成 CA（证书颁发机构）私钥和证书
+openssl genrsa -aes256 -out ca-key.pem 4096
+     1.Enter pass phrase for ca-key.pem:   ← 在这里输入密码（不显示）
+     2.Verifying - Enter pass phrase for ca-key.pem:  ← 再次输入确认
+     如果你想让后续操作更自动化（不需要每次输入密码），可以去掉 -aes256 参数
+# 生成CA证书（有效期10年）
+openssl req -new -x509 -days 3650 -key ca-key.pem -sha256 -out ca.pem
+     1. 依次按回车即可
+     
+执行第二条命令时，系统会提示你输入证书信息。其中"Common Name"可以填你的服务器IP或域名，其他字段可选填
+
+1.3 生成服务器私钥和证书签名请求
+# 生成服务器私钥
+openssl genrsa -out server-key.pem 4096
+
+# 生成证书签名请求（CSR）
+openssl req -subj "/CN=192.168.100.101" -sha256 -new -key server-key.pem -out server.csr
+   重要：将 <你的服务器IP> 替换为你的实际IP地址。如果使用域名，这里填写域名。
+
+1.4 配置服务器证书的扩展属性
+    创建一个extfile文件，指定服务器允许连接的IP地址：
+# 将下面的IP替换为你的服务器IP
+echo subjectAltName = DNS:<你的域名>,IP:<你的服务器IP>,IP:127.0.0.1 >> extfile.cnf
+echo extendedKeyUsage = serverAuth >> extfile.cnf
+
+如果只有IP没有域名，可以省略DNS部分：
+echo subjectAltName = IP:<192.168.100.101>,IP:127.0.0.1 >> extfile.cnf
+
+
+1.5 生成服务器证书 输入密码
+
+openssl x509 -req -days 3650 -sha256 -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out server-cert.pem -extfile extfile.cnf
+
+1.6 生成客户端私钥和证书
+
+# 生成客户端私钥
+openssl genrsa -out key.pem 4096
+
+# 生成客户端证书签名请求 （执行执行）
+openssl req -subj '/CN=client' -new -key key.pem -out client.csr
+
+# 配置客户端证书扩展属性
+echo extendedKeyUsage = clientAuth >> extfile-client.cnf
+
+# 生成客户端证书
+openssl x509 -req -days 3650 -sha256 -in client.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out cert.pem -extfile extfile-client.cnf
+
+1.7 设置正确的文件权限并清理临时文件
+
+# 设置正确权限（只有root可读写）
+chmod 0400 ca-key.pem server-key.pem key.pem
+chmod 0444 ca.pem server-cert.pem cert.pem
+
+# 删除临时文件
+rm -f server.csr client.csr extfile.cnf extfile-client.cnf
+  此时你应有以下5个文件：ca.pem、ca-key.pem、server-cert.pem、server-key.pem、cert.pem、key.pem
+```
+
+
+
+这个过程会生成`ca.pem`、`server-cert.pem`、`server-key.pem`几份关键文件。你需要参考官方文档或使用脚本生成证书（注意证书中的IP或域名必须与你的服务器地址匹配）。
+
+之后，编辑Docker的配置文件`/etc/docker/daemon.json`（如果不存在则新建）
+
+```json
+{
+  "hosts": ["tcp://0.0.0.0:2376", "unix:///var/run/docker.sock"],
+  "tlsverify": true,
+  "tlscacert": "/etc/docker/ca.pem",
+  "tlscert": "/etc/docker/server-cert.pem",
+  "tlskey": "/etc/docker/server-key.pem"
+}
+```
+
+保存后，重启Docker服务
+
+```cmd
+ sudo systemctl daemon-reload
+ sudo systemctl restart docker
+```
+
+#### 第二步：配置Docker守护进程
+
+#### 编辑Docker配置文件
+
+```cmd
+2.1 编辑Docker配置文件
+sudo nano /etc/docker/daemon.json
+输入以下内容（将路径替换为你的证书实际路径）
+
+{
+  "hosts": ["unix:///var/run/docker.sock", "tcp://0.0.0.0:2376"],
+  "tlsverify": true,
+  "tlscacert": "/etc/docker/certs/ca.pem",
+  "tlscert": "/etc/docker/certs/server-cert.pem",
+  "tlskey": "/etc/docker/certs/server-key.pem"
+}
+
+2.2 修改systemd配置（Linux必需）
+
+由于daemon.json中配置了hosts，需要同步修改systemd配置，否则Docker启动会冲突
+sudo mkdir -p /etc/systemd/system/docker.service.d
+sudo vim /etc/systemd/system/docker.service.d/override.conf
+
+输入以下内容：
+[Service]
+ExecStart=
+ExecStart=/usr/bin/dockerd
+
+2.3 重启Docker服务
+sudo systemctl daemon-reload
+sudo systemctl restart docker
+
+2.4 验证Docker是否在2376端口监听
+sudo netstat -lntp | grep 2376
+
+2.5 配置防火墙放行2376端口
+sudo firewall-cmd --zone=public --add-port=2376/tcp --permanent
+sudo firewall-cmd --reload
+如果你使用的是云服务器（阿里云、腾讯云、AWS等），还需要在云控制台的安全组中放行2376端口（入方向）
+```
+
+
+
+### 客户端连接配置
+
+````cmd
+3.1 将证书复制到客户端
+将服务器上的三个证书文件安全地复制到你的客户端电脑：
+ca.pem
+cert.pem
+key.pem
+
+# 在客户端电脑执行（将<用户名>和<服务器IP>替换为实际值） 建议保存在~/.docker/目录下。
+scp root@192.168.100.101:/etc/docker/certs/{ca.pem,cert.pem,key.pem} C:/Users/yangkaihu/.docker/
+
+
+
+使用 PowerShell 重新执行命令
+
+3.2 测试连接 （客户端执行）
+docker --tlsverify \
+    --tlscacert=~/.docker/ca.pem \
+    --tlscert=~/.docker/cert.pem \
+    --tlskey=~/.docker/key.pem \
+    -H tcp://192.168.100.101:2376 version
+    或者写成一行（更方便）：
+    
+docker --tlsverify --tlscacert=%USERPROFILE%\.docker\ca.pem --tlscert=%USERPROFILE%\.docker\cert.pem --tlskey=%USERPROFILE%\.docker\key.pem -H tcp://192.168.100.101:2376 version   
+
+
+3.3 设置环境变量（可选，简化后续操作） 之后直接运行docker ps等命令即可
+export DOCKER_HOST=tcp://<服务器IP>:2376
+export DOCKER_TLS_VERIFY=1
+export DOCKER_CERT_PATH=~/.docker
+````
+
+
+
+
+
+
+
+
+
+
+
+
+
+**第二步：配置防火墙，允许2376端口的访问**
+
+需要确保服务器的防火墙允许外部访问2376端口
+
+```cmd
+# 如果是iptables
+sudo iptables -A INPUT -p tcp --dport 2376 -j ACCEPT
+# 如果是firewalld
+sudo firewall-cmd --zone=public --add-port=2376/tcp --permanent
+sudo firewall-cmd --reload
+```
+
+> 如果你用的是阿里云、腾讯云等云服务器，记得还要在云平台的“安全组”规则中放行这个端口
+
+**第三步：从客户端电脑连接**
+
+首先，把第一步生成的`ca.pem`、`cert.pem`、`key.pem`这三个客户端证书文件，从服务器复制到你的本地电脑（例如保存在`~/.docker/`目录下）。
+
+然后，在你的本地终端执行连接命令：
+
+```cmd
+docker --tlsverify \
+    --tlscacert=/path/to/ca.pem \
+    --tlscert=/path/to/cert.pem \
+    --tlskey=/path/to/key.pem \
+    -H tcp://<你的服务器IP>:2376 version
+```
+
+```cmd
+
+如果一切正常，它会打印出服务端和客户端的Docker版本信息。
+
+你可以通过设置环境变量来简化后续操作，免去每次都要输入一长串参数
+export DOCKER_HOST=tcp://<你的服务器IP>:2376 DOCKER_TLS_VERIFY=1 DOCKER_CERT_PATH=/path/to/your/certs
+```
+
+
+
+
+
+
+
+
+
 
 
 ## 安装替换python3
+
+Rocky Linux 8 默认安装的 Python 版本是 3.6.x 。如果你需要更新的版本（如 3.9、3.11 或更高），可以使用源码编译或第三方仓库，这部分我会在第 4 点中补充
+
+### 方法一：使用 dnf 包管理器安装（最简单，推荐）
+
+这是最推荐的方式，安装和后续维护都最方便。
+
+
+
+```cmd
+1. 更新系统包索引
+打开终端，先更新一下软件源：
+sudo dnf update -y
+
+2. 安装 Python 3 ,直接使用 dnf 命令安装：
+sudo dnf install python3 -y
+3. 验证安装 ,安装完成后，检查一下版本，确认是否成功：
+python3 -V
+4. 安装 pip（Python 包管理器）
+   pip 是用来安装 Python 第三方库的工具。虽然安装 Python 时可能会自动装上，但为了确保万无一失，可以单独运行一下：
+
+sudo dnf install python3-pip -y
+
+
+```
+
+
+
+
+
+
+
+
 
 - 下载并解压: wget https://www.python.org/ftp/python/3.6.5/Python-3.6.5.tgz
 
 - 安装编译依赖：  
 
-  yum -y install zlib-devel bzip2-devel openssl-devel ncurses-devel sqlite-devel readline-devel tk-devel gcc make gdbm-devel db4-devel libpcap-devel xz-devel libffi-devel libffi-devel
+  dnf -y install zlib-devel bzip2-devel openssl-devel ncurses-devel sqlite-devel readline-devel tk-devel gcc make gdbm-devel db4-devel libpcap-devel xz-devel libffi-devel libffi-devel
 
 - 编译安装:
   
@@ -639,33 +900,53 @@ docker run -d \
 
 ## 基本操作(重点基础操作)
 ![](https://i-blog.csdnimg.cn/direct/74be59aa5d4946ec87ccc4f5de6c031d.png)
-* git init    初始化 git 仓库
-* git add  .  将所有文件添加到暂存区中
-* git commit -m "frist commit"  添加注释
-* git remote add orgin git@github.com:**/test.git   将本地库(local repository) 与远程仓库 （remote repository） 进行连接
-* git pull origin master  上传之前，需要pull 跟新一下，将远程仓库中的文件更新到本地仓库中
-* git push -u origin master  推送到远程仓库中
+
+
 
 【流程】 （workspace）工作区 --> 添加到 （stagin）暂存区 --> 提交到 （local repository） 本地仓库（版本库）--> 推送至 （remote repositroy） 远程仓库中
-* git fetch   从远程拉取最新到本地，不会进行合并操作
-* git pull (相当于idea 中 的 update)  从远程抓取最新到本地，并进行合并（merge）（git pull = git fetch + git merge）
 
-merge:  作用是分支合并，将其他分支的内容合并到当前分支上
-*开发分支 （dev）  上的代码达到上线的标准后，要合并到master 分支上
+## Git基础知识点
+
+### 查看分支树结构
+
+查看分支树结构：git log –graph  ,  也可以给他设置别名，一劳永逸：
+
+-  git config --global alias.tree-full "log --graph --all --pretty=format:'%h %ad %s (%an) %d' --date=short"
+- 或   git config --global alias.tree "log --graph --all --oneline --decorate"
+
+![image-20260505110052142](./assets/image-20260505110052142.png)
+
+**一句话总结规律：**
+
+**显示顺序优先级：`HEAD`（当前分支） > 本地分支 > 远程分支 > 标签**
+
+- 如果 `HEAD` 指向某个分支，那个分支**排第一**。
+- 如果没有 `HEAD`（比如是一个不带分支的标签或裸提交），则按**字母顺序**列出本地分支。
+- 之后列出远程跟踪分支（通常 `origin/xxx` 按字母顺序）。
+
+**用你的例子验证：**
+
+- **提交 1**：`HEAD` 在 `newFile` → 所以 `HEAD -> newFile` 排第一 → 然后列出同指向该提交的 `origin/1.0.0`。 这里表示 三个引用都指向了同一个提交，所以是并列关系
+- **提交 2**：`HEAD` 不在这里（因为 `HEAD` 在 `newFile` 分支上，而该分支已离开 `main`）→ 所以没有 `HEAD` → 按字母顺序列出：`origin/main`（o 前）→ `main`（m 后）
+
+### 发生的	
+
+
 
 
 
 ## 分支切换与隐藏
 切换分支遇到问题
-        当正常使用git切换分支时，出现一线提示（请在切换分支之前你的更改或者隐藏他们）
+        当正常使用git切换分支时，出现一线提示（请在切换分支之前你更改或者隐藏他们）
 解决方案：
+
 1. 因为当前分支dev 最初也是从master 分支上衍生出来的，而此时你要从该分支上切换到其他主分支，那么你需要先把该dev 分支的改动提交后才能切换， 但是该dev 分支上还没有完成的全部的修改，你不想提交，那么此时你就要选择 stash（存放）他们（你当前分支上的改动的却没有提交commit 的内容）.所以第一步，在当前分支上执行git stash 命令，将当前分支存起来， id 为 807be186826
 2. 这个时候再执行 git status ，。显示没有东西需要提交。接着就可以主分支master 上创建并切换到新的分支上修复另外一个bug, 修改玩这个bug 后也要提交后，就该回到dev,分支上区继续未完成的bug. 执行 git checkout dev 切换到dev 分支，这个时候执行git status 依旧显示没有东西需要提交。比较我们前边已经成功将dev 上未提交的改动给  “隐藏”了，这时， 用git stash list 查看 “存储”  的列表， 会发现id 807be186826 在 存藏 项目爱列表 中，我们需要将其恢复
            2.1 git stash pop 。 恢复的同时把stash  存储列表的内容也删了。这时候在执行git stash list 。id 为 807be186826  的储藏 项目不会再列表中
 
 # Linux  
 
-## Linux 安装
+## Linux 安装 RockyLinux
 
 1.  下载： [VM](https://www.sysgeek.cn/install-vmware-workstation-pro/#0-下载-vmware-workstation-pro-个人免费版) 和 镜像 [centos8](https://wiki.centos.org/Download.html) [centos8](https://vault.centos.org/7.6.1810/isos/x86_64/) [阿里镜像 ](https://mirrors.aliyun.com/centos/7/isos/x86_64/)    或者 安装[RockeyLinux](https://rockylinux.org/download)
 
@@ -1437,10 +1718,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->     
+>       
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->     
+>       
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
