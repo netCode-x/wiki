@@ -944,7 +944,24 @@ git push -u origin 本地分支名:新分支名 or 本地支名（默认推送�
           git stash pop
           ```
 
-           
+          
+
+## 如何优雅的整合远程项目到本地上
+
+1. **想让历史干净、线性，选 `rebase`**
+   -  拉取远程特定分支到本地仓库： git  fetch origin  1.0.1  ,  修改之后再 提交 本地仓库
+     - 选择变基： git rebase origin/v1.0.1
+     - 选择合并： git  merge origin/v1.0.1
+
+
+
+
+
+
+
+
+
+
 
 # Linux  
 
@@ -1733,10 +1750,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->           
+>             
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->           
+>             
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
