@@ -109,22 +109,23 @@ net.ipv6.conf.all.forwarding = 1
 
 
 ### 安装docker-compose: 
-0. curl -L https://github.com/docker/compose/releases/download/v2.39.2/docker-compose-linux-x86_64 -o /usr/local/bin/docker-compose
+```cmd
+这是 Docker 官方推荐的方式，安装和后续升级都非常方便。
 
-1. 添加执行权限 chmod +x /usr/local/bin/docker-compose
+继续执行以下命令安装 Docker Compose 插件
 
-2. 创建软连接  ln -s /usr/local/bin/docker-compose /usr/bin/docker-compose 
+bash
+sudo dnf install -y docker-compose-plugin
+验证安装结果
+
+bash
+docker compose version
+如果一切正常，终端会输出类似 Docker Compose version v2.x.x 的信息
+```
 
 
-	$ curl https://bootstrap.pypa.io/pip/2.7/get-pip.py -o get-pip.py   # 下载安装脚本 
-	$ sudo python get-pip.py    # 运行安装脚本 
-
-- pip install docker-compose 
 
 
--  chmod +x /usr/local/bin/docker-compose
-
-[docker 指令](https://blog.csdn.net/Pan_peter/article/details/128860771)
 
 ### 远程管理docker
 
@@ -300,16 +301,6 @@ export DOCKER_CERT_PATH=~/.docker
 
 
 
-
-
-
-
-
-
-
-
-
-
 **第二步：配置防火墙，允许2376端口的访问**
 
 需要确保服务器的防火墙允许外部访问2376端口
@@ -348,14 +339,6 @@ export DOCKER_HOST=tcp://<你的服务器IP>:2376 DOCKER_TLS_VERIFY=1 DOCKER_CER
 
 
 
-
-
-
-
-
-
-
-
 ## 安装替换python3
 
 Rocky Linux 8 默认安装的 Python 版本是 3.6.x 。如果你需要更新的版本（如 3.9、3.11 或更高），可以使用源码编译或第三方仓库，这部分我会在第 4 点中补充
@@ -363,8 +346,6 @@ Rocky Linux 8 默认安装的 Python 版本是 3.6.x 。如果你需要更新的
 ### 方法一：使用 dnf 包管理器安装（最简单，推荐）
 
 这是最推荐的方式，安装和后续维护都最方便。
-
-
 
 ```cmd
 1. 更新系统包索引
@@ -380,16 +361,13 @@ python3 -V
 
 sudo dnf install python3-pip -y
 
-
+如果你想用 python 命令
+   方法一：安装 python3 的 alternatives 配置（官方推荐方式）
+    sudo alternatives --set python /usr/bin/python3
+    
+    如果提示 python 未配置过，先运行：
+    sudo alternatives --install /usr/bin/python python /usr/bin/python3 1
 ```
-
-
-
-
-
-
-
-
 
 - 下载并解压: wget https://www.python.org/ftp/python/3.6.5/Python-3.6.5.tgz
 
@@ -914,7 +892,7 @@ docker run -d \
 -  git config --global alias.tree-full "log --graph --all --pretty=format:'%h %ad %s (%an) %d' --date=short"
 - 或   git config --global alias.tree "log --graph --all --oneline --decorate"
 
-<img width="1181" height="311" alt="image" src="https://github.com/user-attachments/assets/53d54aee-5ef5-4cdc-b6a9-c3fb0a9accdc" />
+![image](https://private-user-images.githubusercontent.com/281074173/587483227-53d54aee-5ef5-4cdc-b6a9-c3fb0a9accdc.png?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3Nzc5NjQxODAsIm5iZiI6MTc3Nzk2Mzg4MCwicGF0aCI6Ii8yODEwNzQxNzMvNTg3NDgzMjI3LTUzZDU0YWVlLTVlZjUtNGNkYy1iNmE5LWMzZmIwYTlhY2NkYy5wbmc_WC1BbXotQWxnb3JpdGhtPUFXUzQtSE1BQy1TSEEyNTYmWC1BbXotQ3JlZGVudGlhbD1BS0lBVkNPRFlMU0E1M1BRSzRaQSUyRjIwMjYwNTA1JTJGdXMtZWFzdC0xJTJGczMlMkZhd3M0X3JlcXVlc3QmWC1BbXotRGF0ZT0yMDI2MDUwNVQwNjUxMjBaJlgtQW16LUV4cGlyZXM9MzAwJlgtQW16LVNpZ25hdHVyZT04MzUxZGRmYWUzZmYyNDM4ZjZmYTQzMTYxYzJjMTc1NmUwZDE0Njk4MTZiY2RmNTM0OGFhMGQwZTMzNDA1YjRlJlgtQW16LVNpZ25lZEhlYWRlcnM9aG9zdCZyZXNwb25zZS1jb250ZW50LXR5cGU9aW1hZ2UlMkZwbmcifQ.JtynG0J88D6pm9FraVPtzIv_CIzlVqHKoDLkouOj3lQ)
 
 **一句话总结规律：**
 
@@ -929,20 +907,44 @@ docker run -d \
 - **提交 1**：`HEAD` 在 `newFile` → 所以 `HEAD -> newFile` 排第一 → 然后列出同指向该提交的 `origin/1.0.0`。 这里表示 三个引用都指向了同一个提交，所以是并列关系
 - **提交 2**：`HEAD` 不在这里（因为 `HEAD` 在 `newFile` 分支上，而该分支已离开 `main`）→ 所以没有 `HEAD` → 按字母顺序列出：`origin/main`（o 前）→ `main`（m 后）
 
-### 发生的	
+### 推送分支流程
 
+```cmd
+git checkout -b 新分支名    # 创建并切换
+git add .                  # 添加 到暂存区
+git commit -m "说明"        # 提交 本地仓库
+git push -u origin 本地分支名:新分支名 or 本地支名（默认推送到远程仓库的当前分支） # 推送并创建远程分支
+```
 
+| 写法                     | 效果                         |
+| :----------------------- | :--------------------------- |
+| `git push origin A`      | 本地 `A` 推送到远程 `A`      |
+| `git push origin A:B`    | 本地 `A` 推送到远程 `B`      |
+| `git push -u origin A:B` | 推送 + 本地 `A` 追踪远程 `B` |
 
+**简单记忆**：`本地分支:远程分支`，冒号左边是你本地的名字，右边是远程的名字
 
+### 分支切换与隐藏
 
-## 分支切换与隐藏
-切换分支遇到问题
-        当正常使用git切换分支时，出现一线提示（请在切换分支之前你更改或者隐藏他们）
-解决方案：
+当前分支有**未提交的修改**，而 `git checkout` 切换到其他分支时，这些修改会被覆盖，所以 Git 阻止了你
 
-1. 因为当前分支dev 最初也是从master 分支上衍生出来的，而此时你要从该分支上切换到其他主分支，那么你需要先把该dev 分支的改动提交后才能切换， 但是该dev 分支上还没有完成的全部的修改，你不想提交，那么此时你就要选择 stash（存放）他们（你当前分支上的改动的却没有提交commit 的内容）.所以第一步，在当前分支上执行git stash 命令，将当前分支存起来， id 为 807be186826
-2. 这个时候再执行 git status ，。显示没有东西需要提交。接着就可以主分支master 上创建并切换到新的分支上修复另外一个bug, 修改玩这个bug 后也要提交后，就该回到dev,分支上区继续未完成的bug. 执行 git checkout dev 切换到dev 分支，这个时候执行git status 依旧显示没有东西需要提交。比较我们前边已经成功将dev 上未提交的改动给  “隐藏”了，这时， 用git stash list 查看 “存储”  的列表， 会发现id 807be186826 在 存藏 项目爱列表 中，我们需要将其恢复
-           2.1 git stash pop 。 恢复的同时把stash  存储列表的内容也删了。这时候在执行git stash list 。id 为 807be186826  的储藏 项目不会再列表中
+1. 临时保存
+
+      -  暂存当前所有修改： git stash , 
+      -  恢复最近一次暂存并删除记录  ：  git stash pop  stash@{0}
+      -  恢复最近一次暂存（保留记录）:   git stash apply  stash@{0}
+
+2.  如果想把修改的带到新分支：
+
+      -  使用 stash 再 apply
+
+        - ```cmd
+          git stash
+          git checkout newFile
+          git stash pop
+          ```
+
+           
 
 # Linux  
 
@@ -1104,11 +1106,6 @@ sudo reboot
 3.  Linux 上安装找不到无用包解决方案： dnf -y install epel-release
 
     
-
-    
-
-    
-
 
 
 ## 防火墙
@@ -1284,6 +1281,24 @@ export CLASSPATH=.:$JAVA_HOME/lib/dt.jar:$JAVA_HOME/lib/tools.jar
    ```
 
 2.  source ~/.bashrc
+
+
+
+
+
+## 用户组权限
+
+1. 查询 所有组： getent  group    ,  查询对应用户组   id  <用户名>
+2. 查看当前用户的分组：groups  <也可指定用户>
+3. 删除该组： sudo  groupdel <组名称>
+4. 用户没有sudo 权限，usermod -aG wheel yangkaihu
+5. 修改文件用户组： chgrp  组名 文件
+
+
+
+
+
+
 
 
 
@@ -1718,10 +1733,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->       
+>           
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->       
+>           
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
