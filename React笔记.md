@@ -1,5 +1,3 @@
-sk-2fd53548d9ae4b4ebf1fff0ad47c1cdb
-
 # 安装Docker
 
 ### 安装前准备：清理旧环境
@@ -860,14 +858,6 @@ docker run -d \
 
 
 
-
-
-
-
-
-
-
-
 # Git一文带你理解如何使用
 
 * 工作区: 在电脑上能看到的目录
@@ -949,7 +939,7 @@ git push -u origin 本地分支名:新分支名 or 本地支名（默认推送�
 ## 如何优雅的整合远程项目到本地上
 
 1. **想让历史干净、线性，选 `rebase`**
-   -  拉取远程特定分支到本地仓库： git  fetch origin  1.0.1  ,  修改之后再 提交 本地仓库
+   -  拉取远程特定分支到本地仓库： git  fetch origin  1.0.1  ,  修改之后先 add 再 提交 本地仓库
      - 选择变基： git rebase origin/v1.0.1
        -  推送远程仓库： git push origin HEAD:v1.0.1
      - 选择合并： git  merge origin/v1.0.1
@@ -961,7 +951,7 @@ git push -u origin 本地分支名:新分支名 or 本地支名（默认推送�
 
 ## Linux 安装 RockyLinux
 
-1.  下载： [VM](https://www.sysgeek.cn/install-vmware-workstation-pro/#0-下载-vmware-workstation-pro-个人免费版) 和 镜像 [centos8](https://wiki.centos.org/Download.html) [centos8](https://vault.centos.org/7.6.1810/isos/x86_64/) [阿里镜像 ](https://mirrors.aliyun.com/centos/7/isos/x86_64/)    或者 安装[RockeyLinux](https://rockylinux.org/download)
+1.  下载： [VM](https://www.sysgeek.cn/install-vmware-workstation-pro/#0-下载-vmware-workstation-pro-个人免费版) 和 镜像 [centos8](https://wiki.centos.org/Download.html)    [almalinux](https://almalinux.org/get-almalinux/)   或者 安装   [RockeyLinux](https://rockylinux.org/download)
 
 ```markdown
 最新密匙
@@ -1744,10 +1734,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->             
+>                   
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->             
+>                   
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
@@ -4512,7 +4502,7 @@ render(<App />, document.getElementById('root'))
 
 ## Hoc 高阶组件处理
 
-- 创建一个代理组件（Hoc 函数组件），获取基于ReactJSS 便于的样式，把获取的样式基于属性传递给类组件,在 React 里，**高阶组件**就是一个函数，它接收一个组件作为参数，返回一个新组件 ,
+- **高阶组件**就是一个函数，它接收一个组件作为参数，返回一个新组件 ,
 
   ### 1. 作用
 
