@@ -123,8 +123,6 @@ docker compose version
 
 
 
-
-
 ### 远程管理docker
 
 > 直接暴露Docker的2375端口存在严重风险，因为任何能连接到该端口的人，都能以`root`权限操控你的整个主机。因此，**强烈建议**不要在生产环境或公网中这样操作。下文会介绍相对安全的方法
@@ -1584,10 +1582,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->                       
+>                           
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->                       
+>                           
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
