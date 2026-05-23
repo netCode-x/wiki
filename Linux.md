@@ -41,7 +41,7 @@ Shell 中，每个命令或脚本执行完成后都会返回一个**整数**给�
 
 # Python 学习笔记
 
->- 配置基本环境： 下载 [python-3.11.0-amd64](https://www.python.org/ftp/python/3.11.0/python-3.11.0-amd64.exe) 
+>- 配置基本环境： 下载     [python-3.11.0-amd64](https://www.python.org/ftp/python/3.11.0/python-3.11.0-amd64.exe)    
 >- 给pip 配置清华源： pip config set global.index-url https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple  ，执行后，如果有反馈类似 `Writing to ...` 的路径信息，就说明配置已保存
 
 1. .\venv\Scripts\Activate.ps1  激活环境
