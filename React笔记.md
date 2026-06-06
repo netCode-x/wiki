@@ -717,10 +717,6 @@ docker run -d \
 ## 基本操作(重点基础操作)
 ![](https://i-blog.csdnimg.cn/direct/74be59aa5d4946ec87ccc4f5de6c031d.png)
 
-
-
-【流程】 （workspace）工作区 --> 添加到 （stagin）暂存区 --> 提交到 （local repository） 本地仓库（版本库）--> 推送至 （remote repositroy） 远程仓库中
-
 ## Git基础知识点
 
 ### 查看分支树结构
@@ -728,9 +724,8 @@ docker run -d \
 查看分支树结构：git log –graph  ,  也可以给他设置别名，一劳永逸：
 
 -  git config --global alias.tree-full "log --graph --all --pretty=format:'%h %ad %s (%an) %d' --date=short"
+-  or  git log --graph --pretty=format:'%C(yellow)%h%Creset %s %Cgreen(%cr)%Creset %C(blue)<%an>%Creset %C(red)%d%Creset' --all
 - 或   git config --global alias.tree "log --graph --all --oneline --decorate"
-
-![image](https://private-user-images.githubusercontent.com/281074173/587483227-53d54aee-5ef5-4cdc-b6a9-c3fb0a9accdc.png?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3Nzc5NjQxODAsIm5iZiI6MTc3Nzk2Mzg4MCwicGF0aCI6Ii8yODEwNzQxNzMvNTg3NDgzMjI3LTUzZDU0YWVlLTVlZjUtNGNkYy1iNmE5LWMzZmIwYTlhY2NkYy5wbmc_WC1BbXotQWxnb3JpdGhtPUFXUzQtSE1BQy1TSEEyNTYmWC1BbXotQ3JlZGVudGlhbD1BS0lBVkNPRFlMU0E1M1BRSzRaQSUyRjIwMjYwNTA1JTJGdXMtZWFzdC0xJTJGczMlMkZhd3M0X3JlcXVlc3QmWC1BbXotRGF0ZT0yMDI2MDUwNVQwNjUxMjBaJlgtQW16LUV4cGlyZXM9MzAwJlgtQW16LVNpZ25hdHVyZT04MzUxZGRmYWUzZmYyNDM4ZjZmYTQzMTYxYzJjMTc1NmUwZDE0Njk4MTZiY2RmNTM0OGFhMGQwZTMzNDA1YjRlJlgtQW16LVNpZ25lZEhlYWRlcnM9aG9zdCZyZXNwb25zZS1jb250ZW50LXR5cGU9aW1hZ2UlMkZwbmcifQ.JtynG0J88D6pm9FraVPtzIv_CIzlVqHKoDLkouOj3lQ)
 
 **一句话总结规律：**
 
@@ -782,7 +777,266 @@ git push -u origin 本地分支名:新分支名 or 本地支名（默认推送�
           git stash pop
           ```
 
-          
+
+### 合并分支
+
+```g
+$ git tree
+* commit 066d1511f8bfb913b40a204a60ca26427f4c0a38 (HEAD -> v1.0.0, origin/1.0.2)
+| Author: yangkaihu <yangkaihu@yeah.net>
+| Date:   Sat May 23 11:03:52 2026 +0800
+|
+|     modify React.cmd
+|
+* commit cc4cd2d824d3f9aba3d17f1701b3833b3d87c3a7 (1.0.2)
+| Author: yangkaihu <yangkaihu@yeah.net>
+| Date:   Sat May 16 14:19:14 2026 +0800
+|
+|     提交笔记
+|
+* commit 8c6034df581693f24b0260b3b6803b8cfff7e2df (origin/1.0.1)
+| Author: yangkaihu <yangkaihu@yeah.net>
+| Date:   Tue May 12 19:25:47 2026 +0800
+|
+|     最终提交
+|
+* commit cc70d3ad1b2d9b32ff9e2b9fb1a782aebf25d3a4
+| Author: yangkaihu <yangkaihu@yeah.net>
+| Date:   Sun May 10 17:14:22 2026 +0800
+|
+|     更新了镜像地址
+|
+* commit 1ca8b62aaa9cc21496dd98975ef3e4c40d2ec02b
+| Author: yangkaihu <yangkaihu@yeah.net>
+| Date:   Sat May 9 20:02:39 2026 +0800
+|
+|     chmod tab
+|
+* commit 629981b4f8a3e03a8f983e7f8657568be09104c5
+| Author: yangkaihu <yangkaihu@yeah.net>
+| Date:   Sat May 9 19:50:40 2026 +0800
+|
+|     修改了React 文件内容中的相关信息
+|
+* commit 8a9c1808db9f7633cca4ed4f4afad7c17ae60848
+| Author: yangkaihu <yangkaihu@yeah.net>
+| Date:   Sat May 9 19:08:02 2026 +0800
+|
+|     提交记录
+|
+* commit dc22bdb1d81de4c926fc6065b4be90404bf74e82
+| Author: netCode-x <yangkaihu@yeah.net>
+| Date:   Tue May 5 13:30:19 2026 +0800
+|
+|     Update React笔记.md
+|
+* commit 1d16585ec13f5dad9f41a8bab8ea6aa00585b561
+| Author: yangkaihu <yangkaihu@yeah.net>
+| Date:   Tue May 5 11:27:07 2026 +0800
+|
+|     react 笔记做了一些内容上的修改和增加
+|
+* commit e9cc8608a6ca0b7235a9686f6c9e8171409d67cb (origin/1.0.0, newFile)
+| Author: yangkaihu <yangkaihu@yeah.net>
+| Date:   Mon May 4 18:10:56 2026 +0800
+|
+|     对笔记做了浓缩
+|
+* commit 4ce3c57cf512dc7217ff44e1eb9f3d854bd80c73 (origin/main, origin/HEAD, main)
+  Author: yangkaihu <yangkaihu@yeah.net>
+  Date:   Sun May 3 09:03:40 2026 +0800
+
+      First commit
+(END)
+| Author: netCode-x <yangkaihu@yeah.net>
+| Date:   Tue May 5 13:30:19 2026 +0800
+|
+|     Update React笔记.md
+|
+* commit 1d16585ec13f5dad9f41a8bab8ea6aa00585b561
+| Author: yangkaihu <yangkaihu@yeah.net>
+| Date:   Tue May 5 11:27:07 2026 +0800
+|
+|     react 笔记做了一些内容上的修改和增加
+|
+* commit e9cc8608a6ca0b7235a9686f6c9e8171409d67cb (origin/1.0.0, newFile)
+| Author: yangkaihu <yangkaihu@yeah.net>
+| Date:   Mon May 4 18:10:56 2026 +0800
+|
+|     对笔记做了浓缩
+|
+* commit 4ce3c57cf512dc7217ff44e1eb9f3d854bd80c73 (origin/main, origin/HEAD, main)
+  Author: yangkaihu <yangkaihu@yeah.net>
+  Date:   Sun May 3 09:03:40 2026 +0800
+
+      First commit
+
+======================================================================================
+```
+
+根据你提供的 Git 历史，当前状态如下：
+
+- **当前分支**：`v1.0.0`（HEAD 指向 `066d151`）
+- **`main` 分支**：指向 `4ce3c57`（最早的那个 `First commit`）
+- **`v1.0.0` 与 `main` 的差异**：`v1.0.0` 包含从 `e9cc860` 到 `066d151` 的所有提交，而 `main` 只有一个初始提交，因此你的 `v1.0.0` 分支有大量 `main` 没有的内容。
+
+#### 目标一：将本地 v1.0.0 的修改合并到 main
+
+##### 方法 1：直接合并（推荐，保留完整历史）
+
+```# 1. 确保当前在 v1.0.0 分支（你已经在了）
+# 1. 确保当前在 v1.0.0 分支（你已经在了）
+git checkout v1.0.0
+
+# 2. 更新 main 分支到最新（如果有远程 main，先拉取）
+git fetch origin
+git checkout main
+git pull origin main   # 如果远程 main 有更新
+
+# 3. 将 v1.0.0 合并到 main
+git merge v1.0.0
+
+# 4. 解决可能出现的冲突（如果有）
+# 使用 git status 查看冲突文件，手动修改后 git add <file>，然后 git commit
+
+# 5. 推送更新后的 main 到远程
+git push origin main
+```
+
+如果希望合并后 `main` 的提交历史保持整洁（单线），也可以使用 `rebase` 后再合并，但你的分支历史比较复杂，建议直接用 `merge`。
+
+##### 方法 2：变基后再合并（使历史更线性）
+
+```bash
+git checkout v1.0.0
+git rebase main          # 将 v1.0.0 的提交移动到 main 的最新提交之后
+git checkout main
+git merge v1.0.0         # 此时是 fast-forward 合并
+git push origin main
+```
+
+如果你的 `v1.0.0` 已经推送到远程并被别人基于它开发过，不要用 rebase，否则会改写历史。从你的输出看，`origin/1.0.2` 指向了最新的 `066d151`，但 `origin/1.0.0` 还在旧提交。如果你不确定是否多人协作，直接用 `merge` 最安全
+
+#### 目标二：同步各个分支
+
+从你的输出看，有几个分支的状态不一致：
+
+| 本地分支  | 指向的提交                                                   | 远程跟踪分支                  | 是否同步   |
+| :-------- | :----------------------------------------------------------- | :---------------------------- | :--------- |
+| `v1.0.0`  | `066d151` (最新)                                             | 无直接远程对应                | 需推送     |
+| `1.0.2`   | `cc4cd2d` (比最新落后1个提交)                                | `origin/1.0.2` 指向 `066d151` | 落后于远程 |
+| `1.0.1`   | 不存在于本地？根据图，本地没有 `1.0.1` 分支，只有 `origin/1.0.1` | `origin/1.0.1` 指向 `8c6034d` | -          |
+| `newFile` | `e9cc860`                                                    | 无远程对应                    | 落后很多   |
+| `main`    | `4ce3c57`                                                    | `origin/main` 相同            | 已同步     |
+
+#### 同步步骤建议：
+
+##### 1. 将本地 `1.0.2` 与远程 `origin/1.0.2` 同步（因为远程已经更新到 `066d151`）
+
+bash
+
+```
+git checkout 1.0.2
+git reset --hard origin/1.0.2   # 使本地 1.0.2 完全等于远程 1.0.2
+# 或者使用 git pull --rebase
+```
+
+
+
+> ⚠️ 如果本地 `1.0.2` 有未推送的修改，请先备份或使用 `git merge` 而不是 `reset --hard`。
+
+##### 2. 推送本地 `v1.0.0` 到远程，并让它跟踪 `origin/v1.0.0`（如果远程没有这个分支）
+
+bash
+
+```
+git checkout v1.0.0
+git push -u origin v1.0.0      # 创建远程分支 v1.0.0 并建立跟踪
+```
+
+
+
+##### 3. 删除或忽略过时的 `newFile` 分支（如果需要）
+
+bash
+
+```
+git branch -d newFile          # 如果不再需要
+# 或 git branch -D newFile 强制删除
+```
+
+
+
+##### 4. 将 `origin/1.0.0` 也更新到最新（如果希望它指向最新提交）
+
+当前 `origin/1.0.0` 指向 `e9cc860`，而 `v1.0.0` 已经领先很多。如果你希望远程的 `1.0.0` 分支也代表最新内容：
+
+bash
+
+```
+git push origin v1.0.0:1.0.0   # 将本地 v1.0.0 推送到远程的 1.0.0 分支
+```
+
+
+
+##### 5. 删除本地的 `1.0.1` 分支（如果没有本地修改）
+
+bash
+
+```
+git branch -d 1.0.1            # 如果本地存在
+# 或者直接删除远程跟踪引用（不影响远程分支本身）
+git branch -dr origin/1.0.1
+```
+
+
+
+------
+
+##### 总结命令序列（直接复制执行）
+
+假设你希望：
+
+- 将 `v1.0.0` 合并到 `main`
+- 同步 `1.0.2` 使其等于远程 `origin/1.0.2`
+- 推送 `v1.0.0` 到远程
+- 清理过时分支
+
+bash
+
+```
+# 1. 同步本地 1.0.2
+git checkout 1.0.2
+git reset --hard origin/1.0.2
+
+# 2. 合并 v1.0.0 到 main
+git checkout main
+git merge v1.0.0
+git push origin main
+
+# 3. 推送 v1.0.0 到远程
+git checkout v1.0.0
+git push -u origin v1.0.0
+
+# 4. (可选) 更新远程 1.0.0 指向最新内容
+git push origin v1.0.0:1.0.0
+
+# 5. 删除本地 newFile 分支
+git branch -d newFile
+
+# 6. 删除本地对 1.0.1 的远程跟踪引用（如果存在）
+git branch -dr origin/1.0.1
+```
+
+
+
+执行前建议先用 `git status` 确认工作区干净。如果合并时遇到冲突，按提示解决后 `git add . && git commit`。
+
+如果你的实际意图只是“同步所有分支使它们都指向最新的 `066d151`”，那么更简单：用 `git push origin v1.0.0:1.0.0`、`git push origin v1.0.0:main` 等强制推送（需要 `-f` 参数），但这会丢失 `main` 上的 `First commit` 历史（除非你明确要覆盖）。通常不建议覆盖 `main`，而是合并过去。
+
+
+
+
 
 ## 如何优雅的整合远程项目到本地上
 
@@ -1582,10 +1836,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->                           
+>                             
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->                           
+>                             
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {

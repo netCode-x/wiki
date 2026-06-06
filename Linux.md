@@ -649,3 +649,269 @@ def sleep():
 ------
 
 **注：** 以上笔记内容均来源于原文链接，部分知识点通过搜索进行了补充整理。如需查看完整代码示例和详细讲解，请参考原文链接。
+
+
+
+# python 数据可视化
+
+## 选择 NumPy 的原因及其工作原理
+
+> 多维数组是 NumPy 库的中心数据结构，通常代表值的网格。NumPy 的 ndarray 是一个同构的 n 维数组对象，描述了类似类型的元素或项的集合。在这些 [ndarrays](https://numpy.org/doc/stable/reference/arrays.html) 中，每个项都包含大小相同的内存块，且每个内存块都采用同一识别方式。这能够高效、快速、轻松地处理科学计算的数据
+
+![img](./assets/img-1.png)
+
+NumPy 数组运算速度比 Python Lists 要快，因为 NumPy 数组是类似数据类型的编译，并且在内存中密集打包。相比之下，Python Lists 可以具有不同的数据类型，在系统执行计算时会增加对这些数据类型的限制。
+
+### 索引与切片
+
+````arr
+import numpy as np
+
+#一维数组
+arr = np.random.randint(1,100,20)
+print(arr)
+
+print(arr[:]) # start:end+1 左包右不包
+
+print(arr[ (arr>10) & (arr<70) ]) # 布尔类型索引
+
+#二维数组
+arr2=np.random.randint(1,100,(4,8))
+print(arr2)
+
+print(f"二维数组精确取值："，arr2[3,4]) # 基本索引
+
+print(f"精确索引:" , arr2[3,:2]) # 行 列 ，然后又在指定行 按照步长取值
+
+print(f"嵌套二维数组 布尔", arr2[2][ arr2[2] < 30])
+
+
+print(arr2[:,3])  # 获取列数据
+````
+
+### 基本数学函数
+
+1. 计算平方根： sqrt
+2. 计算指数： exp
+3. 计算自然对数：log
+4. 计算三角函数： sin  cos   tan 
+5. 计算绝对值： abs 
+6. 计算a  的 b 次幂： power
+7. 四舍五入： round
+
+统计函数
+
+- 求和： sum
+- 平均值： mean
+- 中位数： median ,  奇数： 排序后中间的数值， 偶数： 中间的两个数的平均值
+- 方差： var  , 用来计算数值的离散程度的
+- 标准差： std , 测算标准的离散程度
+- 累计和： cumsum  ,  
+- 累计乘： cumprod
+
+比较函数
+
+- 大于： greater
+- 小于： less
+- 等于： equal
+- where(条件，真，假)； 类似于 三目运算符
+
+排序函数
+
+np.random.seed(0); 设置种子，每次更新都不会变
+
+1.  arr.sort() : 排序，会改变原数据，  np.sort(arr)  排序，不会改变源数据
+2. 去重， unique
+3. 两个数组的拼接： concatenate 
+
+-  矩阵运算：  A @ B  点积  ，  A 行和 B 列乘积 后   
+
+
+
+## pandas
+
+
+
+### series 常用方法
+
+| 方法            | 说明                                 | 方法          | 说明                                                     |
+| --------------- | ------------------------------------ | ------------- | -------------------------------------------------------- |
+| head()          | 查看前n 行数据，默认5行              | max()         | 最大值                                                   |
+| tail()          | 查看后n 行数据，默认5行              | var()         | 方差                                                     |
+| isin()          | 判断元素是否包含子啊参数集合中       | std()         | 标准差                                                   |
+| isna            | 判断是否为缺失值（如 NAN 或者 None） | median()      | 中位数（排序后的）                                       |
+| sum()           | 求和，自动忽略缺失值                 | mode()        | 众数（可返回多个）                                       |
+| mean()          | 平均值                               | quantile(q)   | 分位数， q 取 0~1 之间                                   |
+| min()           | 最小值                               | describe()    | 常见统计信息{count、mean、std 、min、25%、%50、%75、max} |
+| value_counts()  | 每个唯一值的出现次数                 | sort_values() | 按值排序                                                 |
+| count()         | 非缺失值数量                         | replace()     | 替换值                                                   |
+| nunique()       | 唯一值个数（去重）                   | keys()        | 返回Series 的索引对象                                    |
+| unique()        | 获取去重后的值数组                   |               |                                                          |
+| drop_duplicates | 去除重复项                           |               |                                                          |
+| sample()        | 随记抽样                             |               |                                                          |
+| sort_index()    | 按索引排序                           |               |                                                          |
+
+> 需要注意的是，IQR 的计算方式是
+>
+> - Q1= quantile(0.25)
+>
+> - Q3=quantile(0.72)
+>
+> - IQR = Q3-Q1
+>
+>   低位价格= Q1-1.5*IQR
+>
+>   高位价格=Q3+1.5*IQR
+>
+>   - 低于 Q1−1.5×IQR*Q*1−1.5×*I**QR* 或高于 Q3+1.5×IQR*Q*3+1.5×*I**QR* 的值被视为**温和异常值**
+>   - 低于 Q1−3×IQR*Q*1−3×*I**QR* 或高于 Q3+3×IQR*Q*3+3×*I**QR* 被视为**极端异常值**
+
+### dataframe  的属性
+
+| 属性    | 说明                  | 属性   | 说明                           |
+| ------- | --------------------- | ------ | ------------------------------ |
+| index   | DataFrame 的行索引    | loc[]  | 显式索引，按行列标签索引或切片 |
+| values  | DataFrame  的值       | iloc[] | 隐式索引，按行列位置索引或切片 |
+| dtypes  | DataFrame  的元素类型 | at[]   | 使用行列标签访问单个元素       |
+| shape   | DataFrame 的形状      | iat[]  | 使用行列位置访问单个元素       |
+| ndim    | DataFrame 的维度      | T      | 行列转置                       |
+| size    | DataFrame 的 元素个数 |        |                                |
+| columns | DataFrame 的列表签    |        |                                |
+
+### dataframe 常见方法
+
+
+
+| 方法              | 说明                 | 方法          | 说明                   |
+| ----------------- | -------------------- | ------------- | ---------------------- |
+| value_counts()    | 每个唯一值的出现次数 | sort_values() | 按值排序               |
+| count()           | 非缺失值数量         | replace()     | 替换值                 |
+| duplicated()      | 是否重复             | nlargest()    | 返回某列最大的n 条数据 |
+| drop_duplicates() | 去除重复项           | nsmallest()   | 返回某列最小的n 条数据 |
+| sample()          | 随机抽样             |               |                        |
+| replace()         | 替换值               |               |                        |
+| sort_index()      | 按索引排序           |               |                        |
+
+
+
+### 清洗数据
+
+####      缺失值的处理
+
+1.  缺失值的确认
+
+   ```python
+   # 在做数据处理时，有时候需要对缺失值进行确认
+   1. 首先需要判断是否有缺失值  isna  or   isnull   （这两个都可以检查缺失值）
+       # 假设是  Serice 结构，
+       
+       import  pandas as pd
+       df = pd.Series([1,2,3,4,5,6,None])
+       def isna():
+           if df.isna().values.any():
+                  print('有缺失值')
+   
+       # 假设 是  DataFrame 结构, 除上面的方式外可以根据某列进行判断
+       
+       df = pd.DataFrame([[1,pd.NA,2],[2,3,4],[None,4,6]])
+       def isna():
+           if df['type'].isna().any():
+              print('有缺失值')        
+   ```
+
+2.  缺失值的删除和替换
+
+   ````python
+   
+   # 该 删除 是删除缺失值所在的行，保留 没有缺失值的行
+   df= pd.DataFrame([[1,pd.NA,2],[2,3,4],[None,4,6]])
+   
+   def  isanl():
+       if df.isna().values.any():
+           return df.dropna()
+       else:
+           return df
+   df = isanl()    
+   print(df)
+   
+   # 但是，有时候，我们不能删除因为某行中 某个位置上有缺失值就整行都删除，所以需要判断
+   
+   df.dropna(how='all')  # 如果所有的值都是缺失值，删除这一行
+       1. 默认不写入， 删除存在缺失值的行
+       2. how='all' 如果所有的值都是缺失值，删除这一行
+       3. thresh = 3  如果至少有n个值不是缺失值，就保留
+       4. axis = 1   剔除 存在缺失值的 列
+       5. subset = ['列明'] ， 若某列有缺失值，删除这一行
+   
+   
+       
+   # 填充缺失值
+     # 固定数值填充
+       df= df.fillna({'列名': 20})  # 给他配置一个默认的值
+     # 向前拿数据进行填充,ffill, 只向后填充，不向前
+     # 如果你这一行某个数据是空的，就看上一行同一列有没有数据，如果有就抄过来；没有就继续往上找
+       df= df.ffill()
+   
+     # 向后拿去数据进行填充
+       df = df.bfill().tail()
+   ````
+
+   
+
+#### 数据类型转化
+
+```python
+
+# 数据重复处理
+data= {
+    "name":['alice','alice','bob','alice','jack','bob'],
+    "age":[26,25,30,25,35,30],
+    "city":['NY','NY','LA','NY','SF','LA']
+}
+df =pd.DataFrame(data)
+
+# 检测 是否有重复数据
+df.duplicated() # 若一行数据都一样的，标记为 true
+# 删除 重复数据
+df.drop_duplicates(subset=['列名称'])
+   1. subset=['列名称'] ， 若不指定，默认删除重复的那行数据，指定了列就是按照某列进行去重
+   2. keep='last' , 保留最后依次或者最新一次出现行 
+
+
+# 数据类型转化
+df['age'] = df['age'].astype('int16')
+  1. category
+  2. int
+  3. boolen
+更多时候，我们需要将str 转化为  boolen 类型进行计算， 这里的map 作用是映射
+    df['is_male']=df['gender'].map({'Female': True,'Male':False})
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
