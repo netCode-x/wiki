@@ -768,19 +768,17 @@ np.random.seed(0); 设置种子，每次更新都不会变
 
 ### dataframe  的属性
 
-| 属性    | 说明                  | 属性   | 说明                           |
-| ------- | --------------------- | ------ | ------------------------------ |
-| index   | DataFrame 的行索引    | loc[]  | 显式索引，按行列标签索引或切片 |
-| values  | DataFrame  的值       | iloc[] | 隐式索引，按行列位置索引或切片 |
-| dtypes  | DataFrame  的元素类型 | at[]   | 使用行列标签访问单个元素       |
-| shape   | DataFrame 的形状      | iat[]  | 使用行列位置访问单个元素       |
-| ndim    | DataFrame 的维度      | T      | 行列转置                       |
-| size    | DataFrame 的 元素个数 |        |                                |
-| columns | DataFrame 的列表签    |        |                                |
+| 属性    | 说明                  | 属性   | 说明                                                         |
+| ------- | --------------------- | ------ | ------------------------------------------------------------ |
+| index   | DataFrame 的行索引    | loc[]  | 显式索引，按行列标签索引或**切片** , 切片时，显示从什么到哪里 loc[‘2023’:’2024’] ,表示2023到2024 |
+| values  | DataFrame  的值       | iloc[] | 隐式索引，按行列位置索引或**切片**                           |
+| dtypes  | DataFrame  的元素类型 | at[]   | 使用行列标签访问单个元素                                     |
+| shape   | DataFrame 的形状      | iat[]  | 使用行列位置访问单个元素                                     |
+| ndim    | DataFrame 的维度      | T      | 行列转置                                                     |
+| size    | DataFrame 的 元素个数 |        |                                                              |
+| columns | DataFrame 的列表签    |        |                                                              |
 
 ### dataframe 常见方法
-
-
 
 | 方法              | 说明                 | 方法          | 说明                   |
 | ----------------- | -------------------- | ------------- | ---------------------- |
@@ -788,7 +786,7 @@ np.random.seed(0); 设置种子，每次更新都不会变
 | count()           | 非缺失值数量         | replace()     | 替换值                 |
 | duplicated()      | 是否重复             | nlargest()    | 返回某列最大的n 条数据 |
 | drop_duplicates() | 去除重复项           | nsmallest()   | 返回某列最小的n 条数据 |
-| sample()          | 随机抽样             |               |                        |
+| sample()          | 随机抽样             | rename()      | 重命名                 |
 | replace()         | 替换值               |               |                        |
 | sort_index()      | 按索引排序           |               |                        |
 
@@ -878,7 +876,7 @@ df.drop_duplicates(subset=['列名称'])
    2. keep='last' , 保留最后依次或者最新一次出现行 
 
 
-# 数据类型转化
+# 数据类型转化  astype() 进行转换
 df['age'] = df['age'].astype('int16')
   1. category
   2. int
@@ -966,25 +964,97 @@ df.set_index(inplace=True)   df.reset_index(inplace=True)  df.rename()
 >
 > df.groupby(‘分组的字段’)[‘聚合的字段’]. 聚合函数()
 
-
-
 ```python
 df.groupby('department_id').get_group(10) # 查看具体的某个分组数据
+# 不需要改变索引，直接分组
+weekly_group = df.groupby(pd.Grouper(key='工单创建时间', freq='W'))
 ```
 
 
 
 
 
-## tsdaf
+#### 时间数据处理
 
+```python
+import pandas as pd
+date=pd.Timestamp('2026-06-09 10:22:00')
+# 基本属性
+print(type(date)) #  <class 'pandas.Timestamp'>\
+print("年",date.year)
+print("月",date.month)
+print("日",date.day)
+print(date.hour,date.minute,date.second)
+print("季度",date.quarter)
+print("是否是月底",date.is_month_end)
 
+# 基本方法
+print('星期几',date.day_name())
+print(' 转化为天',date.to_period('D')) # 2026-06-09 , 季度-Q，  年度-Y  月度-M 周-W
 
+```
 
+字符串转换为日期类型
 
+如下， 当 获取到的类型是Series,要通过转换器 dt 进行转换
 
+1.   str  转换为 datetime
 
+   -   date = pd.to_datetime(‘2024-05-26 10:23:00’)
 
+     ​    转换格式， date.dt.strftime(‘%Y-%m-%d’)
+
+2. dataFrame  转为 datetime
+
+   -   df[‘datetime’] = pd.to_datetime(df[‘date’])
+
+        转换格式， df[‘datetime’]..dt.strftime('%Y-%m-%d')
+
+        df['工单创建时间'] = pd.to_datetime(df['工单创建时间'])
+
+3.  csv 日前转换
+
+     df = pd.read_csv(“date/weather.csv”,parse_dates=[‘date’])
+
+      df.info()
+
+4. 日期数据作为索引
+
+    df.set_index(“date”,inplace=True)  # inplace=True , 设置了元数据索引生效，原地生效
+
+5. 时间间隔
+
+     需要将日期作为索引才可以
+
+   -  使用  resample（‘W’）.size()  ， 按照周重采样，数据会被汇总成以每周为单位的单一行，原有的每日多行数据会根据你指定的聚合函数进行合并 
+
+       常用频率（`Rule`）参数
+
+     - `'W'`：按每周的最后一天（默认周日）进行重采样。
+     - `'W-MON'`：按每周一作为新的一周的开始。
+     - `'W-SUN'`：按每周日作为开始。 [[1](https://cloud.tencent.com/developer/article/2321621)]
+
+     需要注意的是：
+
+     **索引必须是时间类型：** 进行 `resample` 之前，确保你的 DataFrame 的索引（Index）是 `datetime64` 类型，如果不是，需要先用 `pd.to_datetime()` 转换。
+
+     **必须加聚合函数：** `resample('W')` 仅仅创建了一个分组对象，必须在其后紧跟如 `.sum()`、`.mean()` 或 `.max()` 等函数，重采样后的数据才会真正生成
+
+   不需要改变索引，直接分组
+
+   ```python
+   # 使用 groupby + Grouper（最推荐，自动处理跨年周）
+   result = df.groupby(pd.Grouper(key='工单创建时间', freq='W-MON')).agg(
+       工单数量=('工单号', 'count'),
+       平均评分=('评分', 'mean'),
+       评分标准差=('评分', 'std'),
+       状态分布=('工单状态', lambda x: x.value_counts().to_dict())
+   ).reset_index()
+   
+   print(result)
+   ```
+
+   > **注意**：`freq='W-MON'` 表示以周一为一周的开始，`'W-SUN'` 表示周日。默认 `'W'` 是周日结束。根据业务需要选择。
 
 
 
@@ -1396,5 +1466,115 @@ df.groupby('department_id').get_group(10) # 查看具体的某个分组数据
 
 <pre>
 "/(.*at)/" => <a href="#learn-regex"><strong>The fat cat sat on the mat</strong></a>. </pre>
+
+
+
+
+
+
+# 网络爬虫
+
+> 核心请求要素
+>
+> import  request
+
+1. 请求头： key  -val
+   - User-Agent: 浏览器的用户代理
+   - Cookie: cookie 信息，用于保存用户信息
+   - Referer: 页面跳转来源，用于防盗链
+
+## 字符转化
+
+- str 使用了 encode 方式转换为bytes
+
+  ```python
+  str_code ='abc'
+  print(type(str_code))
+  byte_code = str_code.encode()
+  print(type(byte_code))
+  ```
+
+- byte 通过decode 转换为str
+
+  ````python
+  byte_code =b'abc
+  print(type(byte_code))
+  str_code = byte_code.encode()
+  print(type(str_code))
+  ````
+
+## 请求参数
+
+- 直接写到url  地址中
+
+- params 关键字参数
+
+  ```python
+  # 1. 设置需要携带的查询字符串参数
+  怕rams={
+      "wd":"helloworld"
+  }
+  # 2. 发送请求
+  response = requests.get('https://www.baidu.com/s',params=params)
+  ```
+
+- cookie:  cookie  是一个小型文本，用来传输少量数据（用户信息，登录）      
+
+  - 两种方式
+
+    -    ````python             
+         headers = {
+             'user-agent': uat,
+             'cookie': 'BIDUPSID=41564B705A3954280AAB50A57FD1E474; PSTM=1757759282'
+         }
+         ````
+
+    -  cookie 关键字参数
+
+       ```python
+       cookie ={
+            'cookie': 'BIDUPSID=41564B705A3954280AAB50A57FD1E474; PSTM=1757759282'
+       }
+       requests.get(header=headers,cookies=cookies)
+       ```
+
+      
+
+## ip代理
+
+> 如果对方封锁我们电脑的公网IP ，这个IP 发送的所有请求去这个网站都不会响应，
+>
+> 解决方案， 使用代理，绕过他的封锁从而实现继续爬取
+
+代理方式
+
+```python
+proxies={
+    'http':'http://10.10.10.1:3210'
+}
+requests.get(url,proxies=proxies)
+```
+
+## 其他参数
+
+1. json
+2. 取消重定向： allow_redirects=False (默认 True)
+3. SSL 证书错误： verify=False
+4. 请求超时： timeout=3 单位  秒  ：  长时间没有响应，强制返回，否则报错
+
+
+
+
+
+1. **`fake_useragent`** 是一个强大的 Python 第三方库，主要用于**自动生成随机的 User-Agent (用户代理) 字符串** 
+   -  pip install fake_useragent
+
+```python
+ua= fake_useragent.UserAgent()
+uat = ua.random
+```
+
+
+
 
 
