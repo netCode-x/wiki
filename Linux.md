@@ -1060,6 +1060,43 @@ print(' 转化为天',date.to_period('D')) # 2026-06-09 , 季度-Q，  年度-Y 
 
 
 
+## matplotlib
+
+```python
+# 折线图
+print(result.to_string())
+#%%
+import  matplotlib.pyplot as plt
+from  matplotlib import  rcParams # 控制字体、
+rcParams['font.family'] = 'SimHei' # 配置字体
+plt.figure(figsize=(10,5))
+
+plt.plot(result['工单创建时间'],result['工单量'],
+         label='产品A')
+
+# 标题
+plt.title('2025年销售工单量', color='red',fontsize=20)
+#坐标标签
+plt.xlabel('月份', fontsize=10)
+plt.ylabel('工单量(个数)', fontsize=10 )
+#添加图例
+plt.legend(loc='upper left')
+# 添加网格线, 透明性， 颜色， 虚线实线 配置  -  ，  --
+plt.grid(axis='y',alpha=0.6,color='blue',linestyle='--')
+# 设置刻度 字体大小
+plt.xticks(rotation=45,fontsize=10)
+plt.yticks(rotation=0,fontsize=10)
+
+# 设置y 轴的 范围
+# plt.ylim(0,100)
+
+# 在每个数据点上显示数值
+for x,y in zip(result['工单创建时间'],result['工单量']):
+    plt.text(x,y,str(y),ha='center',va='bottom',fontsize=10)
+
+plt.show()
+```
+
 
 
 
