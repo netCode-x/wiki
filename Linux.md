@@ -1063,24 +1063,28 @@ print(' 转化为天',date.to_period('D')) # 2026-06-09 , 季度-Q，  年度-Y 
 ## matplotlib
 
 ```python
+result = df.groupby(pd.Grouper(key='工单创建时间',freq='W-MON')).agg(
+    工单量=('工单号','count')
+).reset_index()
+result =result[result['工单量'] !=0]
+
 # 折线图
-print(result.to_string())
-#%%
 import  matplotlib.pyplot as plt
 from  matplotlib import  rcParams # 控制字体、
 rcParams['font.family'] = 'SimHei' # 配置字体
+# 画布大小
 plt.figure(figsize=(10,5))
-
 plt.plot(result['工单创建时间'],result['工单量'],
-         label='产品A')
+         label='产品A',marker='o',markersize=1,linestyle='--',linewidth=2,color='blue')
+#添加图例
+plt.legend(loc='upper left')
 
 # 标题
 plt.title('2025年销售工单量', color='red',fontsize=20)
 #坐标标签
 plt.xlabel('月份', fontsize=10)
 plt.ylabel('工单量(个数)', fontsize=10 )
-#添加图例
-plt.legend(loc='upper left')
+
 # 添加网格线, 透明性， 颜色， 虚线实线 配置  -  ，  --
 plt.grid(axis='y',alpha=0.6,color='blue',linestyle='--')
 # 设置刻度 字体大小
