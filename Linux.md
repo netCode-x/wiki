@@ -1596,109 +1596,156 @@ sns.scatterplot(data=penguins,x='body_mass_g', y='flipper_length_mm',hue='sex')
 
 
 
-
-
 # 网络爬虫
 
-> 核心请求要素
->
-> import  request
-
-1. 请求头： key  -val
-   - User-Agent: 浏览器的用户代理
-   - Cookie: cookie 信息，用于保存用户信息
-   - Referer: 页面跳转来源，用于防盗链
-
-## 字符转化
-
-- str 使用了 encode 方式转换为bytes
-
-  ```python
-  str_code ='abc'
-  print(type(str_code))
-  byte_code = str_code.encode()
-  print(type(byte_code))
-  ```
-
-- byte 通过decode 转换为str
-
-  ````python
-  byte_code =b'abc
-  print(type(byte_code))
-  str_code = byte_code.encode()
-  print(type(str_code))
-  ````
-
-## 请求参数
-
-- 直接写到url  地址中
-
-- params 关键字参数
-
-  ```python
-  # 1. 设置需要携带的查询字符串参数
-  怕rams={
-      "wd":"helloworld"
-  }
-  # 2. 发送请求
-  response = requests.get('https://www.baidu.com/s',params=params)
-  ```
-
-- cookie:  cookie  是一个小型文本，用来传输少量数据（用户信息，登录）      
-
-  - 两种方式
-
-    -    ````python             
-         headers = {
-             'user-agent': uat,
-             'cookie': 'BIDUPSID=41564B705A3954280AAB50A57FD1E474; PSTM=1757759282'
-         }
-         ````
-
-    -  cookie 关键字参数
-
-       ```python
-       cookie ={
-            'cookie': 'BIDUPSID=41564B705A3954280AAB50A57FD1E474; PSTM=1757759282'
-       }
-       requests.get(header=headers,cookies=cookies)
-       ```
-
-      
-
-## ip代理
-
-> 如果对方封锁我们电脑的公网IP ，这个IP 发送的所有请求去这个网站都不会响应，
->
-> 解决方案， 使用代理，绕过他的封锁从而实现继续爬取
-
-代理方式
+## 请求库基本使用
 
 ```python
-proxies={
-    'http':'http://10.10.10.1:3210'
+import requests
+```
+
+## 请求头
+
+| 字段       | 说明                             |
+| ---------- | -------------------------------- |
+| User-Agent | 浏览器的用户代理，标识客户端类型 |
+| Cookie     | 保存用户状态信息（如登录凭证）   |
+| Referer    | 页面跳转来源，用于防盗链         |
+
+```python
+ua = fake_useragent.UserAgent()
+ua = ua.random
+
+headers = {
+    'User-Agent': ua,
+    'Cookie': 'name=value; sessionid=xxx',
+    'Referer': 'https://example.com'
 }
-requests.get(url,proxies=proxies)
+response = requests.get(url, headers=headers)
 ```
 
-## 其他参数
+## 字符编码转换
 
-1. json
-2. 取消重定向： allow_redirects=False (默认 True)
-3. SSL 证书错误： verify=False
-4. 请求超时： timeout=3 单位  秒  ：  长时间没有响应，强制返回，否则报错
-
-
-
-
-
-1. **`fake_useragent`** 是一个强大的 Python 第三方库，主要用于**自动生成随机的 User-Agent (用户代理) 字符串** 
-   -  pip install fake_useragent
+| 方向        | 方法       |
+| :---------- | :--------- |
+| str → bytes | `encode()` |
+| bytes → str | `decode()` |
 
 ```python
-ua= fake_useragent.UserAgent()
-uat = ua.random
+text = "Hello"
+byte_data = text.encode('utf-8')   # str → bytes
+str_data = byte_data.decode('utf-8')  # bytes → str
 ```
+
+## IP 代理（Proxy）
+
+> 当目标网站封锁了你的公网 IP 时，可以使用代理绕过限制。
+
+```python
+proxies = {
+    'http': 'http://10.10.10.1:3210',
+    'https': 'https://10.10.10.1:3210'
+}
+response = requests.get(url, proxies=proxies)
+```
+
+## 其他常用参数
+
+| 参数              | 说明                                 | 示例                                        |
+| :---------------- | :----------------------------------- | :------------------------------------------ |
+| `json`            | 发送 JSON 格式数据                   | `requests.post(url, json={"key": "value"})` |
+| `allow_redirects` | 是否允许重定向，默认 True            | `allow_redirects=False`                     |
+| `verify`          | 是否验证 SSL 证书，默认 True         | `verify=False`（跳过证书验证）              |
+| `timeout`         | 请求超时时间（秒）                   | `timeout=3`                                 |
+| `retrying`        | 失败重试机制（需安装 retrying 模块） | 见下方                                      |
+
+### 重试机制（retrying）
+
+```bash
+pip install retrying
+```
+
+````python
+from retrying import retry
+
+@retry(stop_max_attempt_number=3)  # 最多重试3次
+def fetch(url):
+    return requests.get(url, timeout=2)
+````
+
+### xpath
+
+> XPath  即 XML 路径语言，最初它主要在xml 文档中查找需要的信息，而现在它也适用于HTML 文档的搜索，他可以轻松的选择出想要的数据
+>
+> 
+
+#### xpath 节点
+
+> 每个标签我们都称之为节点，其中最顶层的节点称为 根节点
+
+通过lxml 库
+
+1.  安装： pip install  lxml
+
+2. ````python
+   from lxml import etree
+   
+   # 转换字符串为 element
+   html = etree.HTML(text)
+   
+   # 节点解析
+   element = html.xpath(xpath 语法)
+   ````
+
+3. 语法
+
+   
+
+   | 表达式               | 描述                                                     |
+   | :------------------- | :------------------------------------------------------- |
+   | nodename             | 选中该元素                                               |
+   | /                    | 从根节点选取，或者是元素和元素间的过渡                   |
+   | **//**               | 从匹配选择的当前节点选择文档中的节点，而不考虑它们的位置 |
+   | .                    | 选取当前节点                                             |
+   | ..                   | 选取当前节点的父节点                                     |
+   | @                    | 选取属性                                                 |
+   | text()               | 选取文本                                                 |
+   | [@attribute='value'] | 匹配具有指定属性值的元素                                 |
+
+
+
+### jsonpath
+
+1. 安装 ： pip install jsonpath
+
+2. 使用
+
+   ````python
+   impport jsonpath
+   
+   info ={}
+   
+   # 节点提取
+   ret = jsonpath.jsonpath(info,jsonpath 表达式)
+   ````
+
+3. | 语法命令 | 语法描述                                         |
+   | :------- | :----------------------------------------------- |
+   | $        | json数据的根节点                                 |
+   | @        | json数据的当前节点                               |
+   | . 或 []  | 获取当前节点的子节点                             |
+   | ..       | 选取任意位置下符合条件的数据，用于跨界点获取数据 |
+   | *        | 获取当前节点下的所有元素                         |
+   | []       | 迭代器标示，用于选取数组下标                     |
+   | [.]      | 迭代器中可以输入多个索引值来选择数据             |
+   | ?()      | 可以进行过滤操作                                 |
+   | 0        | 支持表达式计算                                   |
+
+## 存储
+
+
+
+
 
 
 
