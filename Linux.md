@@ -1062,6 +1062,8 @@ print(' 转化为天',date.to_period('D')) # 2026-06-09 , 季度-Q，  年度-Y 
 
 ## matplotlib
 
+### 折线图配置
+
 ```python
 result = df.groupby(pd.Grouper(key='工单创建时间',freq='W-MON')).agg(
     工单量=('工单号','count')
@@ -1097,8 +1099,91 @@ plt.yticks(rotation=0,fontsize=10)
 # 在每个数据点上显示数值
 for x,y in zip(result['工单创建时间'],result['工单量']):
     plt.text(x,y,str(y),ha='center',va='bottom',fontsize=10)
-
+# 自动优化排版
+plt.tight_layout()
 plt.show()
+```
+
+
+
+1. bar 柱状图
+
+2. barh  条形图
+
+3. pie 饼图
+
+   ```python
+   # 环形图 ,饼图，
+   plt.figure(figsize=(10,5))
+   things=['学习','娱乐','运动','睡觉','其他']
+   times =[6,4,1,8,5]
+   colors=['#66b3ff','#99ff99','#ffcc99','#ff9999','#ff4499'] # 配色
+   explode=[0.1,0,0,0,0]
+   plt.pie(times,labels=things,
+           autopct='%1.1f%%', # 显示百分比用的
+         #  startangle=90 ,# 调整初始画图的角度
+           colors=colors, # 配置颜色
+          # wedgeprops={'width':0.6 }, # 配置圆环的宽度
+          # pctdistance=0.6 # 调整百分比位置
+           explode=explode,
+           shadow=True
+           )
+   plt.title('一天的时间分布')
+   
+   plt.show()
+   ```
+
+4. 散点图
+
+   ```python
+   import  random
+   plt.figure(figsize=(10,8))
+   
+   # 要绘制的数据
+   x=[]
+   y=[]
+   for i in  range(1000):
+       tmp = random.uniform(0,10)
+       x.append(tmp)
+       temp2=2*tmp + random.gauss(0,2)
+       y.append(temp2)
+   plt.scatter(x,y,color='red',alpha=0.5,s=20)
+   
+   plt.show()
+   ```
+
+5. 箱线图
+
+   ```python
+   data = {
+       '语文': [82, 85, 88, 70, 90, 76, 84, 83, 95],
+       '数学': [75, 80, 79, 93, 88, 82, 87, 89, 92],
+       '英语': [70, 72, 68, 65, 78, 80, 85, 90, 95]
+   }
+   plt.figure(figsize=(10,5))
+   plt.boxplot(data.values(),tick_labels=data.keys())
+   plt.title('各科成绩分布（箱线图）')
+   plt.ylabel("分数")
+   plt.grid(True,axis='y',linestyle='--',alpha=0.5)
+   plt.show()
+   ```
+
+### seabom
+
+```python
+import  seaborn as sns
+penguins = pd.read_csv('src/data/penguins.csv')
+penguins.dropna(inplace=True)
+penguins.head(5)
+
+# 绘制直方图
+#sns.histplot(data=penguins,x='bill_length_mm',kde=True)
+# 绘制 缘长度的核密度估计图
+#sns.kdeplot(data=penguins,x='bill_length_mm')
+# 计数分布图
+# sns.countplot(data=penguins,x='island')
+# 散点图，绘制横轴为体重，纵轴为脚 长度的散点图，可通过hue 参数设置不同组别进行对比
+sns.scatterplot(data=penguins,x='body_mass_g', y='flipper_length_mm',hue='sex')
 ```
 
 
