@@ -1598,13 +1598,15 @@ sns.scatterplot(data=penguins,x='body_mass_g', y='flipper_length_mm',hue='sex')
 
 # 网络爬虫
 
-## 请求库基本使用
+## 基础使用
+
+### 请求库基本使用
 
 ```python
 import requests
 ```
 
-## 请求头
+### 请求头
 
 | 字段       | 说明                             |
 | ---------- | -------------------------------- |
@@ -1624,7 +1626,7 @@ headers = {
 response = requests.get(url, headers=headers)
 ```
 
-## 字符编码转换
+### 字符编码转换
 
 | 方向        | 方法       |
 | :---------- | :--------- |
@@ -1637,7 +1639,7 @@ byte_data = text.encode('utf-8')   # str → bytes
 str_data = byte_data.decode('utf-8')  # bytes → str
 ```
 
-## IP 代理（Proxy）
+### IP 代理（Proxy）
 
 > 当目标网站封锁了你的公网 IP 时，可以使用代理绕过限制。
 
@@ -1649,7 +1651,7 @@ proxies = {
 response = requests.get(url, proxies=proxies)
 ```
 
-## 其他常用参数
+### 其他常用参数
 
 | 参数              | 说明                                 | 示例                                        |
 | :---------------- | :----------------------------------- | :------------------------------------------ |
@@ -1659,7 +1661,7 @@ response = requests.get(url, proxies=proxies)
 | `timeout`         | 请求超时时间（秒）                   | `timeout=3`                                 |
 | `retrying`        | 失败重试机制（需安装 retrying 模块） | 见下方                                      |
 
-### 重试机制（retrying）
+重试机制（retrying）
 
 ```bash
 pip install retrying
@@ -1673,7 +1675,7 @@ def fetch(url):
     return requests.get(url, timeout=2)
 ````
 
-### xpath
+xpath
 
 > XPath  即 XML 路径语言，最初它主要在xml 文档中查找需要的信息，而现在它也适用于HTML 文档的搜索，他可以轻松的选择出想要的数据
 >
@@ -1714,7 +1716,7 @@ def fetch(url):
 
 
 
-### jsonpath
+jsonpath
 
 1. 安装 ： pip install jsonpath
 
@@ -1741,7 +1743,228 @@ def fetch(url):
    | ?()      | 可以进行过滤操作                                 |
    | 0        | 支持表达式计算                                   |
 
-## 存储
+### 存储
+
+#### excle 存储
+
+1.  操作 excel:  安装 ： pip install openpyxl
+
+2. 基本使用
+
+   ```python
+   from openpyxl import Workbook
+   
+   # 创建工作簿
+   wb = Workbook()
+   
+   # 创建工作表
+   sh = wb.create_sheet('表名称')
+   
+   # 保存
+   
+   wb.save('xxx.xlsx')
+   
+   ```
+
+   - ​    读取 文件： 
+
+       ```python
+       
+       import  openpyxl
+       incidnets =openpyxl.load_workbook('incident.xlsx')
+       persion=incidnets['persion']
+       print(persion)
+       rows1 = persion.rows
+       print(rows1)
+       for row in rows1:
+           for cell in row:
+               print(cell.value)
+       ```
+
+   -  写入文件：
+
+     ````python
+     file_path ='hello.xlsx'
+     workbook = openpyxl.load_workbook(file_path)
+     students = workbook['teacher']
+     data =[
+         ["序号","姓名","年龄"],
+         ["1","yangkaihu","29"],
+         ["2","shiyunchun","21"],
+         ["3","woaini","shiyunchun"]
+     ]
+     for  row in data:
+         students.append(row)
+     workbook.save(file_path)
+     ````
+
+```python
+from lxml import  etree
+import  requests
+import  fake_useragent
+from  openpyxl  import  Workbook
+ua= fake_useragent.UserAgent()
+ua = ua.random
+
+
+url ='https://movie.douban.com/top250'
+headers={
+   'user-agent': ua
+}
+
+resp = requests.get(url,headers=headers)
+html= resp.text
+
+tree = etree.HTML(html)
+
+li_list = tree.xpath('//ol[@class="grid_view"]/li')
+
+wb= Workbook()
+student=wb.create_sheet('students')
+student.append(['序列','名称','评分'])
+
+for i,li  in  enumerate(li_list):
+    title = li.xpath('./div/div[2]/div/a/span/text()')[0]
+    score = li.xpath('./div[@class="item"]/div[2]/div[2]/div/span[2]/text()')[0]
+    student.append([i+1,title,score])
+wb.save('students.xls')
+
+print("保存成功")
+```
+
+
+
+#### csv 存储
+
+写入
+
+```python
+import csv
+headers =[]
+rows =[]
+
+
+# 打开文件
+with open('test.csv','w',newline='') as f:
+    w_file=csv.writer(f)
+    # 写入头部数据 =》 字段
+    w_file.writerow(headers)
+    # 血还写入数据
+    #for row in rows:
+     #   w_file.writerow(row)
+        # 或者批量写入
+    w_file.writerows(rows)
+```
+
+
+
+#### mongo 存储
+
+1.  下载mongodb 数据库 :   [下载]()   
+
+2.   下载库： pip install pymongo
+
+3.  基础指令
+
+    -   查询数据库： show dbs
+    -   使用数据库:     use 库名
+    -   查看集合：   show table/show collections
+    -   查看集合数据： db.集合名.find()
+    -   删除数据：  db.集合名.deleteOne(查询条件)
+    -   修改数据： db.集合名.updateOne(查询条件,{“$set”:{字段：值}})
+    -   删除集合： db.集合名.drop()
+
+    ```sh
+    use admin
+    db.createUser({
+      user: "root",
+      pwd: "123456",
+      roles: [ { role: "root", db: "admin" } ]
+    })
+    ```
+
+4.  修改配置文件开启验证
+
+    -   找到 MongoDB 的配置文件（通常为 `mongod.conf`）。
+
+    ​                   在文件中添加 `security` 属性并开启 `authorization`：
+
+    yaml
+
+    ```
+    security:
+      authorization: "enabled"
+    ```
+
+```python
+
+import pymongo
+
+
+client =pymongo.MongoClient("localhost",27017)
+
+db= client["students"]
+collection = db["python"]
+
+student ={'id':'20170101','name':'Jrodan','age':20,'gender':'male'}
+result =collection.insert_one(student)
+```
+
+
+
+## 异步爬虫
+
+
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
