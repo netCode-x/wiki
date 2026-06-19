@@ -1743,7 +1743,7 @@ jsonpath
    | ?()      | 可以进行过滤操作                                 |
    | 0        | 支持表达式计算                                   |
 
-### 存储
+## 存储
 
 #### excle 存储
 
@@ -1869,10 +1869,10 @@ with open('test.csv','w',newline='') as f:
     -   查询数据库： show dbs
     -   使用数据库:     use 库名
     -   查看集合：   show table/show collections
-    -   查看集合数据： db.集合名.find()
-    -   删除数据：  db.集合名.deleteOne(查询条件)
-    -   修改数据： db.集合名.updateOne(查询条件,{“$set”:{字段：值}})
-    -   删除集合： db.集合名.drop()
+    -   查看集合数据： db.表.find()
+    -   删除数据：  db.表.deleteOne(查询条件)
+    -   修改数据： db.表.updateOne(查询条件,{“$set”:{字段：值}})
+    -   删除集合： db.表.drop()
 
     ```sh
     use admin
@@ -1897,9 +1897,7 @@ with open('test.csv','w',newline='') as f:
     ```
 
 ```python
-
 import pymongo
-
 
 client =pymongo.MongoClient("localhost",27017)
 
@@ -1910,15 +1908,238 @@ student ={'id':'20170101','name':'Jrodan','age':20,'gender':'male'}
 result =collection.insert_one(student)
 ```
 
+1.  增： `insertOne(document)` ：   一条
+
+   -    `insertMany([document1, document2, ...])`   批量插入  ，或者多条（使用  数组字典）
+
+     ```python
+     db.users.insertMany([
+       { name: "李四", age: 32, email: "lisi@example.com" },
+       { name: "王五", age: 25, email: "wangwu@example.com" }
+     ])
+     ```
+
+     
+
+2. 查： `find(filter, projection)`   ： 返回的是游标，`for` 循环、`list()` 转换 进行迭代
+
+   -   `findOne(filter, projection)` ： 只返回第一条匹配的文档
+
+   - | 操作符                             | 含义                   | 示例                                         |
+     | :--------------------------------- | :--------------------- | :------------------------------------------- |
+     | `{ field: value }`                 | 等于                   | `{ age: 28 }`                                |
+     | `{ field: { $gt: value } }`        | 大于（greater than）   | `{ age: { $gt: 25 } }`                       |
+     | `{ field: { $lt: value } }`        | 小于                   | `{ age: { $lt: 30 } }`                       |
+     | `{ field: { $in: [val1, val2] } }` | 在数组中               | `{ age: { $in: [25, 28] } }`                 |
+     | `{ $and: [条件1, 条件2] }`         | 逻辑与（可简写为逗号） | `{ age: { $gt: 20 }, name: "张三" }`         |
+     | `{ $or: [条件1, 条件2] }`          | 逻辑或                 | `{ $or: [ { age: 25 }, { name: "李四" } ] }` |
+
+   - ```python
+     // 查询所有年龄大于25的用户，只返回 name 和 age 字段（不返回 _id）
+     db.users.find(
+       { age: { $gt: 25 } },
+       { name: 1, age: 1, _id: 0 }
+     )
+     ```
+
+   - 其他常用修饰方法（链式调用）：
+
+     - `.sort({ age: 1 })` → 年龄升序（-1 降序）
+     - `.limit(5)` → 只取前 5 条
+     - `.skip(2)` → 跳过前 2 条
+
+3. 改： `updateOne(filter, update, options) `  更新第一条匹配的文档
+
+   -  `updateMany(filter, update, options)` 更新所有匹配的文档
+
+      
+
+   - | 操作符   | 作用                           | 示例                                  |
+     | :------- | :----------------------------- | :------------------------------------ |
+     | `$set`   | 设置字段的值（若不存在则新增） | `{ $set: { age: 30, city: "北京" } }` |
+     | `$inc`   | 数值增加（可正可负）           | `{ $inc: { age: 1 } }` → 年龄+1       |
+     | `$unset` | 删除字段                       | `{ $unset: { tempField: "" } }`       |
+     | `$push`  | 向数组字段添加元素             | `{ $push: { hobbies: "游泳" } }`      |
+
+   - ````python
+     // 将张三的年龄改为29，并添加城市字段
+     db.users.updateOne(
+       { name: "张三" },
+       { $set: { age: 29, city: "上海" } }
+     )
+     
+     // 将所有年龄大于30的用户，年龄增加1岁
+     db.users.updateMany(
+       { age: { $gt: 30 } },
+       { $inc: { age: 1 } }
+     )
+     
+     // 若找不到符合条件的文档，则插入新文档（upsert）
+     db.users.updateOne(
+       { name: "赵六" },
+       { $set: { name: "赵六", age: 22 } },
+       { upsert: true }
+     )
+     ````
+
+总结理解要点
+
+1. **基本结构**：`db.集合名.方法(条件, 数据/选项)`
+   - 条件用 `{ 字段: 值 }` 或 `{ 字段: { 操作符: 值 } }`
+   - 更新时使用 `{ $操作符: { 字段: 值 } }`
+2. **操作符前缀**：条件中的 `$gt`、`$in` 等是查询操作符；更新中的 `$set`、`$inc` 是更新操作符。
+3. **空条件**：`db.users.find({})` 表示查询所有文档。
+4. **返回控制**：使用 `projection` 参数或 `sort()`、`limit()` 等辅助方法。
+
+掌握了这些，MongoDB 的 CRUD 就变得非常直观。建议你在 MongoDB Shell 或 Compass 中亲手执行上面的例子，会更容易内化。
 
 
-## 异步爬虫
 
 
 
- 
+## 并发爬虫
+
+1. . 时间维度：总耗时 ≈ 最慢的那个，而不是总和
+
+     这是并发最硬核的“外在现象”。假设有 3 个任务，分别耗时 2秒、3秒、1秒：
+
+   - **同步（串行）现象**：总耗时 = 2 + 3 + 1 = **6秒**（排队执行）。
+   - **异步（并发）现象**：总耗时 ≈ **3秒**（取最大值）。
+
+   ```python
+   import asyncio
+   import time
+   
+   async def task(name, delay):
+       start = time.time()
+       print(f"[{time.strftime('%X')}] {name} 开始，需要 {delay}s")
+       await asyncio.sleep(delay)  # 模拟等待网络/IO
+       print(f"[{time.strftime('%X')}] {name} 结束")
+       return delay
+   
+   async def main():
+       # 并发执行三个任务
+       results = await asyncio.gather(
+           task("A", 2),
+           task("B", 3),
+           task("C", 1)
+       )
+       print(f"总耗时: {time.time() - start_time:.1f}秒")
+   
+   start_time = time.time()
+   asyncio.run(main())
+   
+   # 输出现象（注意看时间戳）：
+   # [14:00:01] A 开始，需要 2s
+   # [14:00:01] B 开始，需要 3s
+   # [14:00:01] C 开始，需要 1s  <--- 三者在同一秒内全部“出发”
+   # [14:00:02] C 结束           <--- 1秒后 C 先回来
+   # [14:00:03] A 结束           <--- 2秒后 A 回来
+   # [14:00:04] B 结束           <--- 3秒后 B 回来
+   # 总耗时: 3.0秒
+   ```
+
+   **现象解读**：虽然 B 耗时最长，但 A 和 C 并没有“排队等” B 结束，而是各自睡各自的觉。总时间被压缩到了 3 秒。
+
+   
+
+2. 日志维度：打印语句是“交错”的，不是“块状”的
+
+   如果你在协程内部加多个打印点，并发的现象就是日志**像编织毛衣一样交错出现**。
+
+   - **同步现象**：`A开始 -> A结束 -> B开始 -> B结束`（完整的块）。
+   - **并发现象**：`A开始 -> B开始 -> C开始 -> A进行中 -> C结束 -> B进行中 -> A结束`（乱序、穿插）。
+
+   这是因为当任务 A 执行到 `await` 时，它立刻“挂起”自己，事件循环马上切去执行任务 B。宏观上看，CPU 并没有闲着。
+
+   
+
+3. 底层调度现象：非抢占式 + 主动让权
+
+   - **不是“并行”**：除非你用多进程，否则 Python 因为 GIL（全局解释器锁）的存在，**物理上绝对没有两行 Python 代码在同时运行**。
+   - **是“协作式多任务”**：并发现象的底层是**任务主动交出控制权**。只有当你写了 `await`（比如 `await asyncio.sleep()`、`await response.text()`），当前任务才会主动告诉事件循环：“我在等数据，你先去跑别的任务”。
 
 
+
+**总结一句话**：
+Python 异步并发的现象就是——**任务们在同一个线程里“接力跑”，谁遇到 `await` 谁就下场休息换下一个上，宏观上所有任务都在往前推进，微观上 CPU 一刻都没停地在轮换调度。**
+
+
+
+### 协程基本概念
+
+简单来说，协程（Coroutine）是一种轻量级的并发单元。你可以把它理解成一个可以暂停和恢复的函数。
+
+- **定义**：使用 `async def` 定义的函数是协程函数，调用它会返回一个协程对象，而**不会立即执行**。
+- **执行**：需要使用 `await` 关键字来“等待”一个协程执行完毕并获取结果
+
+要运行协程，需要一个**事件循环（Event Loop）** 来调度和管理所有协程。`asyncio` 库提供了几种方式：
+
+1. **`asyncio.run()`：最顶层的入口**
+
+2. **`await`：在一个协程中调用另一个**  
+
+   ```python
+   import asyncio
+   async def say_after(delay, what):
+       await asyncio.sleep(delay)
+       print(what)
+   
+   async def main():
+       # 顺序执行，先打印 "hello"，1秒后打印 "world"
+       await say_after(1, 'hello')
+       await say_after(1, 'world')
+   
+   asyncio.run(main())
+   ```
+
+`await` 是顺序执行的。要实现并发，需要将协程包装成**任务（Task）**。也就是说不想等待就使用  await
+
+1. **`asyncio.create_task()`：创建任务**  ,此函数会立即调度协程在后台运行
+
+2. **`asyncio.gather()`：并发执行并收集结果** , 这是一个更便捷的方式，可以同时运行多个协程或任务，并等待所有完成
+
+3. 推荐步骤： 
+
+   ```python
+   import asyncio
+       
+   async def test():
+       print("hello world")
+       
+   async def main():
+       # 创建任务对象
+       task = asyncio.create_task(test())
+       # 执行任务
+       await task
+       
+   # 运行事件循环
+   asyncio.run(main)
+   ```
+
+   
+
+### 并发控制 和异步请求
+
+- 安装异步请求： pip install aiohttp
+  - aiohttp 异步请求发送
+  - aiohttp 异步文件处理
+
+
+
+```python
+from aiohttp import ClientSession
+
+sem= asyncio.Semaphore(2)
+
+async with ClientSession as session:
+    async with session.get(url,headers=headers) as session:
+        text = await session.text()
+```
+
+
+
+## 逆向工程
 
 
 

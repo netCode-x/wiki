@@ -335,16 +335,6 @@ export DOCKER_HOST=tcp://<你的服务器IP>:2376 DOCKER_TLS_VERIFY=1 DOCKER_CER
 
 
 
-
-
-
-
-
-
-
-
-
-
 ## 安装替换python3
 
 Rocky Linux 8 默认安装的 Python 版本是 3.6.x 。如果你需要更新的版本（如 3.9、3.11 或更高），可以使用源码编译或第三方仓库，这部分我会在第 4 点中补充
@@ -1836,10 +1826,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->                             
+>                                 
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->                             
+>                                 
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
@@ -2040,7 +2030,7 @@ Node提供了运行javaScript环境和平台而npm提供了管理这个平台上
 
 - nvm list 命令 - 显示版本列表
 
-```
+```shel
 nvm list // 显示已安装的版本（同 nvm list installed）
 nvm list installed // 显示已安装的版本
 nvm list available // 显示所有可以下载的版本
@@ -2049,7 +2039,7 @@ nvm list available // 显示所有可以下载的版本
 
 ## nvm 常用指令
 
-```
+```shell
 $ nvm version         // 查看nvm版本
 $ nvm install 4.6.2   // 安装node4.6.2版本（附带安装npm）
 $ nvm uninstall 4.6.2 // 卸载node4.6.2版本
