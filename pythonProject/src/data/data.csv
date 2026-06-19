@@ -1,5 +1,0 @@
-,person_id,gender,age,occupation,sleep_duration,sleep_quality,physical_activity_level,stress_level,bmi_category,blood_pressure,heart_rate,daily_steps,sleep_disorder
-0,1,Male,29,Manual Labor,7.4,7.0,41,7,Obese,124/70,91,8539,
-1,2,Female,43,Retired,4.2,4.9,41,5,Obese,131/86,81,18754,
-2,3,Male,44,Retired,6.1,6.0,107,4,Underweight,122/70,81,2857,
-3,4,Male,29,Office Worker,8.3,10.0,20,10,Obese,124/72,55,6886,

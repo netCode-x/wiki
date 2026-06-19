@@ -870,28 +870,33 @@ $ git tree
 - **`main` 分支**：指向 `4ce3c57`（最早的那个 `First commit`）
 - **`v1.0.0` 与 `main` 的差异**：`v1.0.0` 包含从 `e9cc860` 到 `066d151` 的所有提交，而 `main` 只有一个初始提交，因此你的 `v1.0.0` 分支有大量 `main` 没有的内容。
 
-#### 目标一：将本地 v1.0.0 的修改合并到 main
+#### 目标一: 将本地分支修改合并到 main
 
 ##### 方法 1：直接合并（推荐，保留完整历史）
 
+> 假设当前所在分支是v1.0.0 , 那么，建议先将v1.0.0 合并到本地main 分支上，让后在推送到远程分支main
+
 ```# 1. 确保当前在 v1.0.0 分支（你已经在了）
-# 1. 确保当前在 v1.0.0 分支（你已经在了）
+# 1. 切换到 v1.0.0 并拉取远程最新
 git checkout v1.0.0
+git pull origin v1.0.0          # 或 git merge origin/v1.0.0
 
-# 2. 更新 main 分支到最新（如果有远程 main，先拉取）
-git fetch origin
+# 2. 切换到 main 并更新到最新
 git checkout main
-git pull origin main   # 如果远程 main 有更新
+git pull origin main
 
-# 3. 将 v1.0.0 合并到 main
+# 3. 合并 v1.0.0 到 main
 git merge v1.0.0
 
-# 4. 解决可能出现的冲突（如果有）
-# 使用 git status 查看冲突文件，手动修改后 git add <file>，然后 git commit
+# 4. 解决冲突（若有），然后提交
+# git status
+# 编辑冲突文件 → git add <file> → git commit
 
-# 5. 推送更新后的 main 到远程
+# 5. 推送合并后的 main
 git push origin main
 ```
+
+
 
 如果希望合并后 `main` 的提交历史保持整洁（单线），也可以使用 `rebase` 后再合并，但你的分支历史比较复杂，建议直接用 `merge`。
 

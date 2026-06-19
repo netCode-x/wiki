@@ -2139,13 +2139,21 @@ async with ClientSession as session:
 
 
 
-## 逆向工程
+## scrapy 框架
+
+1.  创建项目： scrapy startproject  项目名
+2.  创建爬虫：
+   - 切换到spiders 目录
+   - 创建爬虫： scrapy genspider 爬虫名称  www.baidu.com
+3. 运行爬虫： scrapy crawl  文件名
 
 
 
 
 
 
+
+# fastAPI
 
 
 
