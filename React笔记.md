@@ -33,13 +33,11 @@ sudo dnf remove docker \
    # 安装仓库管理工具，
 sudo dnf install -y yum-utils
 
-   # 添加 Docker 官方仓库（Rocky Linux 可直接兼容 CentOS 的仓库[citation:1][citation:10]）
+# 添加 Docker 官方仓库（Rocky Linux 可直接兼容 CentOS 的仓库[citation:1][citation:10]）
 
 sudo yum-config-manager --add-repo https://mirrors.aliyun.com/docker-ce/linux/centos/docker-ce.repo
 
 sudo yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
-
-sudo sed -i 's|https://download.docker.com/linux/centos|https://mirrors.aliyun.com/docker-ce/linux/centos|g' /etc/yum.repos.d/docker-ce.repo
 
 
 # Rocky Linux 8 的模块化（modularity）元数据出现了混乱
@@ -1831,10 +1829,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->                                 
+>                                   
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->                                 
+>                                   
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {

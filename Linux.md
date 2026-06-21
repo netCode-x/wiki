@@ -2155,31 +2155,272 @@ async with ClientSession as session:
 
 # fastAPI
 
+## ORM 对象关系映射
+
+1.  安装数据驱动：    
+
+   ```txt
+   # 安装驱动
+   sqlalchemy[asyncio]==2.0.36
+   aiomysql==0.2.0
+   ```
+
+2. 创建数据库引擎，使用create_async_engine 创建异步引擎
+
+   ```python
+   from sqlalchemy.ext.asyncio import  create_async_engine
+   
+   ASYNC_DATABASE_URL="mysql+aiomysql://root:1234@192.168.100.101:3306/fastapi_db?charset=utf8"
+   # 创建异步引擎
+   async_engine=create_async_engine(
+       ASYNC_DATABASE_URL,
+       echo=True,
+       pool_size=10, # 设置连接池活跃的连接数
+       max_overflow=20 # 允许额外的连接数
+   )
+   ```
+
+3. 定于模型类
+
+   -  基类，继承DeclaraiveBase (包含通用属性和字段的映射)
+   - 定义数据库表对应的模型类
+     -  Mapped:  在 SQLAlchemy 2.0 的声明式映射中，Mapped 是一个类型提示（Type Hint）泛型类，用于标注模型类中属性所对应的数据库列的类型 
+     - mapped_column:  则是 数据库字段对应的列说明
+
+   ```python
+   from sqlalchemy import DateTime, func, String, Float
+   from sqlalchemy.orm import DeclarativeBase,Mapped,mapped_column
+   
+   
+   # 定义模型基类
+   class Base(DeclarativeBase):
+       create_time: Mapped[datetime]= mapped_column(DateTime,insert_default=func.now(),default=func.now,comment="创建时间")
+       update_time: Mapped[datetime]= mapped_column(DateTime,insert_default=func.now(),default=func.now,comment="更新时间")
+   
+   
+   class Book(Base):
+       __tablename__="book"
+   
+       id:Mapped[int]=mapped_column(primary_key=True,comment='数据id')
+       bookname:Mapped[str]=mapped_column(String(255),comment='书名')
+       author:Mapped[str]=mapped_column(String(255),comment='作者')
+       price:Mapped[float]=mapped_column(Float,comment='价格')
+       publisher:Mapped[float]=mapped_column(String(255),comment='出版社')
+   
+       
+       
+       
+   # 创建会话工厂
+   AsyncSessionLocal=async_sessionmaker(
+       bind=async_engine, # 绑定会话引擎
+       class_=AsyncSession, # 指定会话类
+       expire_on_commit=False # 提交会话不过期，不会重新查询数据库
+   )
+   
+   
+   async def get_database():
+       async with AsyncSessionLocal() as session:
+           try:
+               yield session
+               await session.commit()
+           except Exception:
+               await session.rollback()
+               raise
+           # 无需 finally，async with 退出时自动 close ,这样逻辑更清晰，避免双重关闭
+   
+   
+   
+   ```
+
+4.  在api 启动的时候建表
+
+   ```python
+   async def create_table():
+       async with async_engine.begin() as conn:
+           await conn.run_sync(Base.metadata.create_all) # Base 模型的元素据创建
+   
+   @app.on_event("startup")
+   async def startup_event():
+       await  create_table()
+       
+   
+   ```
+   
+   
+
+## 在路由中使用ORM
+
+```python
+
+@app.get("/book/books")
+async def get_book_list(db: AsyncSession = Depends(get_database)):
+    result = await db.execute(select(Book))
+    book= result.scalars().all()
+    return book
+
+```
+
+## 增删改查
+
+1. 查询
+
+   -  查询 -> 返回一个ORM 对象 ；  
+
+     ```python
+     async def get_book_list(db: AsyncSession = Depends(get_database)):
+         result = await  db.execute(select(Book)) # 查询 -> 返回一个ORM 对象
+         #book = result.scalars().all() # 获取所有
+         book = result.scalars().first() # 获取第一个
+         book= await  db.get(Book,5) # 获取单条数据 -》根据主键
+         return book
+     ```
+
+   - 条件查询
+
+     ```python
+     ```
+
+     
 
 
 
+#  (Toutiao News)
+
+一个基于 FastAPI 和 SQLAlchemy 构建的现代化新闻系统，支持用户注册登录、新闻浏览、收藏和历史记录等功能。
+
+##  1-1 项目概述
+
+这是一个仿今日头条的新闻系统后端API服务，采用异步Python框架FastAPI开发，使用MySQL作为数据库存储，通过SQLAlchemy ORM进行数据访问。系统提供完整的用户管理、新闻浏览、收藏和历史记录功能。
+
+##  1-2 技术栈
+
+- 后端框架: FastAPI
+- 数据库: MySQL
+- ORM: SQLAlchemy (异步)
+- 数据库驱动: aiomysql
+- 密码加密: passlib + bcrypt
+- 缓存系统: Redis
+- 异步支持: Python asyncio
 
 
 
+## 动态路径构建
 
+### 一般方式
 
+```markdown
+根据你的项目结构，BaseConfig.py 位于 app/config/ 目录下，而 .env 文件在项目根目录（与 app/、main.py 同级）。因此，在 BaseConfig.py 中动态构建 .env 绝对路径的正确写法是：
 
+# 当前文件: 项目根目录/app/config/BaseConfig.py
+# 向上回溯 3 级到达项目根目录
+# 一般方式如下即可拿到
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
+项目根目录/                    ← BASE_DIR (第三次 .parent)
+├── app/                       ← 第二次 .parent
+│   └── config/                ← 第一次 .parent
+│       └── BaseConfig.py      ← __file__
+├── .env
+└── main.py
 
+Path(__file__).resolve() → C:\Users\yangkaih\...\项目根目录\app\config\BaseConfig.py
 
+.parent 一次 → ...\项目根目录\app\config
 
+.parent 两次 → ...\项目根目录\app
 
+.parent 三次 → ...\项目根目录
+```
 
+### 动态构建方式
 
+```python
+from pathlib import Path
 
+def find_env_file(start_path: Path) -> Path:
+    # 从当前目录开始，向上逐级查找
+    for parent in [start_path] + list(start_path.parents):
+        env_path = parent / ".env"
+        if env_path.exists():
+            return env_path
+    raise FileNotFoundError(".env not found")
 
+# 使用示例
+BASE_DIR = find_env_file(Path(__file__).resolve()).parent
+print(BASE_DIR)   # 应该输出项目根目录
+```
 
+假设你的 `FindPath.py` 路径是：`C:\Users\yangkaihu\PycharmProjects\worker-wiki\app\tools\FindPath.py`
 
+那么 `start_path = Path(__file__).resolve()` 就是：`C:\Users\yangkaihu\PycharmProjects\worker-wiki\app\tools`
 
+这行代码的核心目的是：**构造一个“从当前目录开始，逐级向上到根目录”的所有目录列表，然后依次遍历它们**
 
+1. #### `[start_path]` —— 当前目录
 
+   - 这是一个**列表**，里面只有一个元素：起始目录。
+   - 结果：`[C:\...\worker-wiki\app\tools]`
+   - **作用**：确保**先检查脚本所在的当前目录**下有没有 `.env`。
 
+2. #### `start_path.parents` —— 所有父目录（迭代器）
 
+   -  `parents` 是 `pathlib` 的内置属性，它是一个**生成器**，可以**无限向上**生成父目录，直到磁盘根目录
+   - 遍历它等同于：
+     - 第1次：`C:\...\worker-wiki\app`
+     - 第2次：`C:\...\worker-wiki`
+     - 第3次：`C:\...`
+     - 第4次：`C:\`
+     - （再往上就没有了）
+
+3. #### `list(start_path.parents)` —— 将父目录转为列
+
+   - 因为 `start_path.parents` 是生成器，不能直接用 `+` 和列表拼接，所以先用 `list()` 把它“展开”成一个列表。
+
+   - 结果（假设到盘符根目录为止）：
+
+     ```python
+     [
+         C:\...\worker-wiki\app,   # 父目录1
+         C:\...\worker-wiki,       # 父目录2
+         C:\Users\yangkaihu\PycharmProjects,  # 父目录3
+         ... (直到 C:\) 
+     ]
+     ```
+
+4. #### `[start_path] + list(start_path.parents)` —— 合并列表
+
+   - 用 `+` 把当前目录和所有父目录拼接成**一个完整的列表**。
+
+   - 最终得到的 `parent` 遍历顺序：
+
+     ```txt
+     1️⃣ C:\...\worker-wiki\app\tools        (先找当前目录)
+     2️⃣ C:\...\worker-wiki\app              (再找上一级)
+     3️⃣ C:\...\worker-wiki                  (再找上上级) ← 你的 .env 在这里
+     4️⃣ C:\...\PycharmProjects
+     5️⃣ C:\Users\yangkaihu
+     6️⃣ C:\Users
+     7️⃣ C:\
+     ```
+
+     ### 为什么要写成 `[start_path] + list(...)`，而不是直接 `for parent in start_path.parents`？
+
+     因为你的查找逻辑是**“先查当前，再查父级”**。如果直接遍历 `start_path.parents`，它会**跳过当前目录**，直接从父目录开始找。这会导致如果 `.env` 恰好和脚本在同一目录，反而找不到。
+
+     所以这行代码的潜台词是：**“别漏掉我自己所在的文件夹，从我开始，全家往上挨个找一遍！**
+
+一个小优化（如果你在意性能）
+
+虽然目录层级通常不深，但如果你追求更优雅的写法，可以用 `itertools.chain` 避免生成临时列表：
+
+```python
+from itertools import chain
+
+for parent in chain([start_path], start_path.parents):
+    # 这样不用把 parents 全部转成 list，内存更省
+```
+
+但在实际项目中，目录层级最多几十层，`list()` 的写法足够清晰且高效，完全没问题。
 
 
 
