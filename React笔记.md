@@ -5686,11 +5686,10 @@ export default BaseRoute
 
   + 只要<Router>内部包裹的组件，不论是否是基于<Route>匹配渲染的，默认都不可能再基于props 获取相关的对象信息
 
-     ````markdown
      为了在类组件中也可以获取路由信息：    
        1.我们在构建路由表的时候，我们会想办法： 继续让基于<Router> 匹配渲染的组件，可以基于属性获取需要的信息
        2.不是基于<Route>匹配渲染的组件，我们重写withRouter（v6 中干掉了这个API），让其和基于<Route>匹配渲染的组件具备相同的属性
-      
+     
      在 react-router-dom v6 中，常用的路由 Hook函数:
      
          + useNavigate -> 代替 v5 中的 useHistory：实现编程式导航
@@ -5700,7 +5699,6 @@ export default BaseRoute
          + useSearchParams（新增的）：获取问号传递参点信息，获取结果是一个 URLSearchParams 对象
          + useParams（v5 中也有）：获取路径参数匹配的信息
          + useMatch (pathname) -> 代替 v5 中的 useRouteMatch（v5 中的这个 Hook 很有用，可以基于 params 获取路径参数匹配的信息；但在 v6 中，这个 Hook 需要我们自己传递地址，而且 params 中也不能获取匹配的信息，用得比较少了！！
-     ````
 
 
 
