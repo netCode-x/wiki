@@ -2153,7 +2153,7 @@ async with ClientSession as session:
 
 
 
-# fastAPI
+# FastAPI
 
 ## ORM 对象关系映射
 
@@ -2260,27 +2260,126 @@ async def get_book_list(db: AsyncSession = Depends(get_database)):
 
 ```
 
-## 增删改查
+## Pydantic
 
-1. 查询
+> Pydantic 是 FastAPI 的“数据核心”，负责所有数据的**验证**、**转换**和**序列化**。它的核心逻辑由 Rust 编写，因此具备极高的性能。
+>
+> 它最关键的思路是：**你只需要用 Python 的类型注解（Type Hints）声明数据应有的“形状”，Pydantic 就会在运行时自动保证 incoming 的数据符合这个形状**
 
-   -  查询 -> 返回一个ORM 对象 ；  
+### 核心基石：BaseModel
 
-     ```python
-     async def get_book_list(db: AsyncSession = Depends(get_database)):
-         result = await  db.execute(select(Book)) # 查询 -> 返回一个ORM 对象
-         #book = result.scalars().all() # 获取所有
-         book = result.scalars().first() # 获取第一个
-         book= await  db.get(Book,5) # 获取单条数据 -》根据主键
-         return book
-     ```
+在 Pydantic 中，所有数据模型都通过继承 `BaseModel` 来定义， 类似于Java 中的 DTO， 对前端输入的参数进行接收并转换给后端处理
 
-   - 条件查询
+```python
+from pydantic import BaseModel
 
-     ```python
-     ```
+class User(BaseModel):
+    id: int
+    name: str = "Jane Doe"  # 有默认值，为可选字段
+    email: str | None = None  # 明确允许为 None，也是可选字段
+```
 
-     
+### 进阶约束：Field 与类型复用
+
+> 当简单的类型注解不足以满足需求时，可以使用 `Field` 函数来添加额外的验证规则
+
+```python
+from pydantic import BaseModel, Field
+
+class Product(BaseModel):
+    name: str = Field(min_length=1, max_length=100)  # 长度限制
+    price: float = Field(gt=0, le=9999.99)           # 数值范围
+    sku: str = Field(pattern=r"^[A-Z]{2,4}-\d{4,8}$") # 正则表达式[reference:11]
+```
+
+### 施加严苛规则：配置 (ConfigDict)
+
+> 通过 `model_config` 可以全局控制模型行为，例如开启**严格模式**，禁止自动类型转换
+
+```python
+from pydantic import BaseModel, ConfigDict
+
+class StrictUser(BaseModel):
+    model_config = ConfigDict(strict=True)  # 所有字段开启严格模式[reference:16]
+    id: int
+    name: str
+```
+
+### 自定义逻辑：验证器 (Validators)
+
+> 当内置规则无法满足复杂业务逻辑时，可以编写自定义验证器
+
+#### .1 字段验证器 (`@field_validator`)
+
+作用于单个字段，在内部验证之后运行 (`mode='after'`，为默认模式)
+
+```python
+from pydantic import BaseModel, field_validator
+
+class User(BaseModel):
+    name: str
+    age: int
+
+    @field_validator('name')
+    def name_must_contain_space(cls, v: str) -> str:
+        if ' ' not in v:
+            raise ValueError('姓名必须包含空格')
+        return v.title()  # 返回转换后的值
+```
+
+#### 2. 模型验证器 (`@model_validator`)
+
+> 作用于整个模型，常用于校验字段间的依赖关系
+
+```python
+from pydantic import BaseModel, model_validator
+
+class Order(BaseModel):
+    quantity: int
+    price: float
+
+    @model_validator(mode='after')
+    def check_total(self) -> 'Order':
+        if self.quantity * self.price > 1000:
+            raise ValueError('订单总价不能超过1000元')
+        return self
+```
+
+### 序列化与控制
+
+> Pydantic 模型可以方便地转换为字典或 JSON 格式
+
+```python
+user = User(id=1, name="John Doe")
+print(user.model_dump())      # 输出字典: {'id': 1, 'name': 'John Doe'}
+print(user.model_dump_json()) # 输出 JSON 字符串
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
