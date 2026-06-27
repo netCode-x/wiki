@@ -707,6 +707,79 @@ docker run -d \
 
 ## Git基础知识点
 
+### 常用git 指令
+
+1. 【删除分支】Git删除远程分支： git branch -d 【local_branch_name】|  git push origin –delete 【origin_branch_name】
+
+2. 【查看分支】查看所有的本地和远程分支:  git branch -a
+
+3. 【创建分支】创建本地分支： git branch [Local_branch_name]
+
+4. 【将本地分支v1合并到本地分支v2】
+
+   ```txt
+   # 第一步：确保v1 包含最新代码
+   # 在合并前，建议先把远程 v1.0.0（或你之前关联的远程分支）的最新代码同步到本地的 v1 中，确保你合并的是最新内容。
+   
+   # 切到 v1 拉取最新
+   git checkout v1
+   git pull origin v1.0.0   # 如果跟踪已设置，直接 git pull 即可
+   
+   # 切回 v2（此时 v2 还是你新建时的旧状态）
+   git checkout v2
+   
+   # 第 2 步：将本地 v1 合并到当前分支 v2, 因为你现在就在 v2 上，直接执行：
+   git merge v1
+   
+   #第 3 步：处理可能的结果
+   *若无冲突：合并成功，v2 现在拥有了 v1 的全部代码。此时你可以直接在 v2 上开始开发新功能了。
+   
+   *若有冲突：Git 会提示哪些文件冲突。用编辑器解决冲突后，执行：
+   git add .
+   git commit -m "merge v1 into v2"
+   ```
+
+   ### 特别提醒（针对“新建 v2”的情况）
+
+   既然你是**新建**的 `v2` 分支，说明它刚创建时是基于某个基点的。执行 `git merge v1` 后：
+
+   - 如果 `v2` 上还没有任何你写的**新提交**，那么这次合并属于**快进合并**（Fast-forward），Git 只会让 `v2` 的指针直接指向 `v1` 的位置。效果上等同于 `v2` 和 `v1` 代码完全一致，非常适合作为开发起点。
+   - 如果后续你在 `v2` 上写了很多新代码，而 `v1` 也在不断更新，你只需要**重复执行 `git checkout v2` 和 `git merge v1`**，就能持续把 `v1` 的更新拉进你的开发分支，避免最后集成时出现大规模冲突
+
+   ### 另一种方式（不切换分支）
+
+   如果你不想来回切换分支，也可以直接在当前 `v2` 下执行：
+
+   ```shell
+   git fetch origin              # 先拉取远程所有更新
+   git merge origin/v1.0.0      # 直接将远程 v1.0.0 合并到当前 v2
+   ```
+
+   （前提是远程 `v1.0.0` 的内容就是你想合并的代码，不需要经过本地 `v1` 中转）
+
+5. 【合并 远程分支到本地当前分支上】
+
+   ```txt
+   # 先拉取远程最新代码（只更新本地缓存，不会合并到你的工作区）
+   git fetch origin  [版本 or tag]
+   
+   # 然后再合并最新的远程 v1.0.0 到当前分支
+   git merge origin/v1.0.0
+   ```
+
+   | 命令                      | 合并的内容                                           | 适用场景                                                     |
+   | :------------------------ | :--------------------------------------------------- | :----------------------------------------------------------- |
+   | `git merge v1`            | 合并**本地 `v1` 分支**上的所有提交                   | 如果你在本地 `v1` 上做过额外修改（未推送到远程），就用这个。 |
+   | `git merge origin/v1.0.0` | 合并**远程仓库 `origin` 的 `v1.0.0` 分支**的最新快照 | 如果你本地 `v1` 只是纯粹跟踪远程，且没有本地独有提交，用这个效果一样，且更直接。 |
+
+6. 
+
+
+
+
+
+
+
 ### 查看分支树结构
 
 查看分支树结构：git log –graph  ,  也可以给他设置别名，一劳永逸：
@@ -1829,10 +1902,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->                                     
+>                                       
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->                                     
+>                                       
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
@@ -4251,8 +4324,6 @@ useCallback不能乱用，并不是所有的组件内部的函数，都要其处
 
 - `setState` 同步入队，异步渲染；当前闭包中的 state 是快照，函数式更新是获取最新值的正确方式。
 
-  
-
 React Hooks 通过 **Fiber 节点的单向链表**按调用顺序存储 Hook 对象，每个 Hook 维护自己的状态和更新队列，由 **Scheduler** 统一调度实现批量更新，从而将状态管理与组件实例解耦。
 
 **关键点**：Hooks 的调用顺序必须稳定，否则会导致状态错乱（这也是为什么不能在条件、循环中调用 Hooks）。
@@ -4659,424 +4730,6 @@ export default ProxyComponent (Menu);
 
 
 
-
-# 封装企业级fetch请求库①
-
-### axios 数据交互解决方案
-
-> Axios 是一个基于 **Promise** 的 HTTP 客户端，适用于浏览器和 Node.js 环境，支持拦截请求/响应、自动转换 JSON、取消请求等强大功能。
->
-> **Axios = Promise 封装的 HTTP 客户端**
->               ✅ 浏览器 + Node.js 双端支持
->               ✅ 自动 JSON 转换 | 拦截器体系 | 取消请求 | XSRF 防护
->               ✅ **关键优势**：企业级项目中**统一管理请求逻辑**的能力（拦截器链是灵魂）
->
->  **安装 axios: yarn  add axios**
->
-> ✨ **终极建议**：
-> **“小项目用 Fetch + 工具函数封装，中大型项目用 Axios + 拦截器体系 + 上层状态管理”**
-> 技术无绝对优劣，**匹配团队能力与项目复杂度**才是关键！
-
-✅ **最佳实践建议**
-
-- 项目中**始终使用实例**（`axios.create`）统一管理配置
-- 通过**拦截器**集中处理认证、错误、加载状态
-- **async/await + try/catch** 使代码更清晰
-- 封装业务请求函数（如 `userApi.getUser()`），避免散落 axios 调用
-
-
-
-🔑 高频实用技巧
-
-```tsx
-
-index.tsx
-/*
-*  创建axios 实例
-* */
-import axios from "axios";
-
-const instance =axios.create({
-    /*
-    * 请求路径的抽取
-    * */
-    baseURL: "http://tech.wolfcode.cn:23683",
-    /*
-    * 每次请i去的国企实践，这次请求默认为20s 之后这个请求就是失败了的
-    *
-    * */
-    timeout:20000
-})
-
-/*
-*  请求拦截器
-* */
-instance.interceptors.request.use(config =>{
-    return config
-},err =>{
-    return Promise.reject(err)
-});
-
-
-/*
-* 响应拦截器
-* */
-
-instance.interceptors.response.use( res=>{
-    return res.data
-}, err =>{
-    return Promise.reject(err)
-})
-
-
-export default  instance;
-
-```
-
-```tsx
-api.ts
-
-import request from "@/request/index.tsx";
-
-/*
-* 请求中，请求参数和返回的类型都需要进行约束
-* */
-export const  CaptchaAPIRes = ():Promise<CaptchaAPIRes> =>request.get("/prod-api/captchaImage")
-```
-
-
-
-### fetch 语法
-
-```markdown
-/*
-向服务器发送数据请求的方案：
-  第一类： XMLHttpRequest
-     + ajax: 自己辨析请求的逻辑和步骤
-     + axios: 第三方库，对XMLHttpRequest 进行封装（基于promise 进行封装）
-  第二类： fetch
-     ES6 内置的API，本省 即是基于promise ，用权限的方案实现客户端和服务器端的数据请求
-     + 不兼容IE
-     + 机制的完善度上，还是不如XMLHttpRequest 的，（列入： 无法设置超时时间。没有内置的请求中断的处理）
-  第三类： 其他方案。主要是跨域为主
-     + jsonp
-     + postMessage
-     + 利用img的src 发送请求，实现数据埋点和上报   
-
-let promise 实例(p)=fetch(url,配置项)
-   + 当请求成给，p 的状态是fulfilled, 值是请i去回来的内容，如果请求失败，p 的状态是rejected ，值是失败原因
-   + fetch  和 axios 区别：
-       ++ 在fetch 中，只要服务器有反馈信息，都说明网络请求成给，组后的实例p 都是fulfilled
-       ++ 在axios 中， 只有返回黄台吗是以2开始的，才会u让实例是成功状态，只有服务器没有任何反馈，实例p 才是rejected
-配置项： 
-   + method: 请求的方式，默认是GET(GET、HEAD、DELETE、OPTIONS、POST、PUT、PATCH)  
-   + mode  请求模式： (no-cors、*cors、 same-origin)
-   + catch: 缓存： 默认default, (*default,no-catche,reload,force-catche,only-if-cached)
-   + credentials 资源凭证(列如：cookie)(include,*same-origin,omit)
-       ++ fetch 默认情况下，跨域请求中，是不允许携带资源凭证的，只有同源下才允许
-       ++ include: 同源和跨域下都可以和
-       ++ same-origin: 同源下才可以
-       ++ omit: 都不可以
-  + headers: 普通对象{}/Headers 实例
-    自定义的请i去头信息
-  + body: 设置请求主体信息
-    只适用于Post 系列请求
-    body 设置的格式有要求，
-       ++ JSON 字符串 
-       ++ URLENCODED application/x-www-form-urlencoded 字符串('xxx=xxx&xxx=xxx')
-       ++ 普通字符串 text/plain
-       ++ FormData 对象， 主要 运用在文件上传( 或者表单提交)的操作中
-            let  fm = new FormData();
-            fm.append('file',文件)
-       ++ 二进制 或者buffer格式   
-我们发现，相比axios ， fetch 没有对GET 系列请i去，问好传参的信息做特殊的处理(axios 中基于params 设置了问好参数信息，) ，需要自己手动凭借到URL的末尾才可以
-*/
-
-/*
-Headers 类，头部处理(请求头或者响应头)  Headerws.protoType
-  Headers.prototype
-   + append 新增头信息
-   + deleted  删除头部信息
-   + forEach（value,key）: 迭代获取所有头部信息
-   + get： 获取某个头部信息
-   + has: 验证是否包含某个信息
-*/
-    
-let head = new Headers;
-  head.append('Context-Type','application/json');
- 
-let p = fetch('/api/getTaskList');
-   console.log(p)
-   headers: head
-   
-p.then(response =>{
-   
-}).catch(reson =?{
-
-})
-
-
-```
-
-
-
-
-
-## **服务器返回状态处理逻辑**
-
-
-
-```jsx
-服务器返回的response 独享(Response 类的实例)
-    私有属性
-       body 响应 主题信息 ( 它是一个ReadableStream 可读流)
-       headers 响应头信息 (它是Headers 类的实例)
-       statuc/statusText  返回的HTTP 状态码及其描述
-let p = fetch('/api/getTaskList');
-   console.log(p)
-   headers: head
-   
-p.then(response =>{
-   // 进入THEN 中的时候，不一定代表成功了，可能是各种状态码
-       let {headers,status,statusText} =response;
-       if(/^(2|3)\d{2}$/.test(status)){
-            console.log('成功'，response)
-             return;
-       }
-       // 获取失败对象，状态码不对
-       return Promise.reject({
-           code: -100,
-           status,
-           statusText
-        });
-}).catch(reson =?{
-          
-})       
-       
-```
-
-
-
-## 服务器返回状态成功处理逻辑
-
-
-
-> Response.protoType
->
-> -  arrayBuffer
-> - blob
-> - formData
-> - json
-> - text
-> - …….
->
->  这些方法即使用来处理body 可读流信息，可以把可读流替换成我们需要的格式，只不过返回值是一个promise 实例，这样可以避免返回的信息在转化中 出现问题（列如：服务器返回的是一个可读流，我们转化为json 对象肯定是不对的，此时可以 让其返回一个失败的实例即可）
-
-
-
-
-
-```jsx
-
-
-
-fetch(url,{
-    method: 'post',
-    headers:{
-        'Content-Type':'application.x-www-form-urlencoded'
-    }
-    boyd:  qs.stringify({
-      task: '我学会了fetch 操作'
-})
-})
-```
-
-
-
-fetch  中的请求中断
-
-
-
-```jsx
-
-
-/* fetch 中的请求中断 */
-let ctrol = new AbortController();
-
-fetch('/api/getTaskList', {
-// 请求中断
-    signal: ctrol.signal
-}).then(response => {
-
-    let {status, statusText} = response;
-    if (/^(2/3)\d{2}$/.test(status))
-    return response.json();
-
-    return Promise.reject({
-
-        code: -100,
-        status,
-        statusText
-    });
-
-}).then(value => {
-    console.log('最终处理后的结果:', value);
-}).catch(reason => {
-//
-    console.dir(reason)
-});
-// 立即中断请求 ctrol.abort();
-```
-
-
-
-
-
-
-
-
-
-
-
-# 封装企业级fetch 请求库②
-
-```jsx
-// 核心解构模型
-http([config])
- + url 请求地址
- + credentials 携带资源凭证 *including/same-origin/omit
- + headers: null 自定义的请求头信息(格式必须是纯粹对象)
- + body: null 请求主题信息()
- + params: null  设定问好传入参数信息，
- + responseType  预设服务器退回结果的读取方式 *json/text/arrayBuffer/blob
- + signal 中断请求的信息
- 
-http.get/head/delete/options(url,config) 
-http.post/put/patch(url,body.config)
-```
-
-**封装http请求**
-
-```jsx
-/*
- http([config])
-   + url 请求地址
-   + method 请求方式  *GET/DELETE/HEAD/OPTIONS/POST/PUT/PATCH
-   + credentials 携带资源凭证  *include/same-origin/omit
-   + headers:null 自定义的请求头信息「格式必须是纯粹对象」
-   + body:null 请求主体信息「只针对于POST系列请求，根据当前服务器要求，如果用户传递的是一个纯粹对象，我们需要把其变为urlencoded格式字符串(设定请求头中的Content-Type)...」
-   + params:null 设定问号传参信息「格式必须是纯粹对象，我们在内部把其拼接到url的末尾」
-   + responseType 预设服务器返回结果的读取方式  *json/text/arrayBuffer/blob
-   + signal 中断请求的信号
- -----
- http.get/head/delete/options([url],[config])  预先指定了配置项中的url/method
- http.post/put/patch([url],[body],[config])  预先指定了配置项中的url/method/body
- */
-
-import _ from '../assets/utils';
-import qs from 'qs';
-import { message } from 'antd';
-
-/* 核心方法 */
-const http = function http(config) {
-  // initial config & validate 「扩展：回去后，可以尝试对每一个配置项都做校验?」
-  if (!_.isPlainObject(config)) config = {};
-  config = Object.assign({
-    url: '',
-    method: 'GET',
-    credentials: 'include',
-    headers: null,
-    body: null,
-    params: null,
-    responseType: 'json',
-    signal: null
-  }, config);
-  if (!config.url) throw new TypeError('url must be required');
-  if (!_.isPlainObject(config.headers)) config.headers = {};
-  if (config.params !== null && !_.isPlainObject(config.params)) config.params = null;
-
-  let { url, method, credentials, headers, body, params, responseType, signal } = config;
-  // 处理问号传参
-  if (params) {
-    url += `${url.includes('?') ? '&' : '?'}${qs.stringify(params)}`;
-  }
-
-  // 处理请求主体信息：按照我们后台要求，如果传递的是一个普通对象，我们要把其设置为urlencoded格式「设置请求头」？
-  if (_.isPlainObject(body)) {
-    body = qs.stringify(body);
-    headers['Content-Type'] = 'application/x-www-form-urlencoded';
-  }
-
-  // 类似于axios中的请求拦截器：每一个请求，递给服务器相同的内容可以在这里处理「例如：token」
-  let token = localStorage.getItem('tk');
-  if (token) headers['authorization'] = token;
-
-  // 发送请求
-  method = method.toUpperCase();
-  config = {
-    method,
-    credentials,
-    headers,
-    cache: 'no-cache',
-    signal
-  };
-  if (/^(POST|PUT|PATCH)$/i.test(method) && body) config.body = body;
-  return fetch(url, config)
-    .then(response => {
-      let { status, statusText } = response;
-      if (/^(2|3)\d{2}$/.test(status)) {
-        // 请求成功:根据预设的方式，获取需要的值
-        let result;
-        switch (responseType.toLowerCase()) {
-          case 'text':
-            result = response.text();
-            break;
-          case 'arraybuffer':
-            result = response.arrayBuffer();
-            break;
-          case 'blob':
-            result = response.blob();
-            break;
-          default:
-            result = response.json();
-        }
-        return result;
-      }
-      // 请求失败：HTTP状态码失败
-      return Promise.reject({
-        code: -100,
-        status,
-        statusText
-      });
-    })
-    .catch(reason => {
-      // 失败的统一提示
-      message.error('当前网络繁忙，请您稍后再试~');
-      return Promise.reject(reason); //统一处理完提示后，在组件中获取到的依然还是失败
-    });
-};
-
-/* 快捷方法 */
-["GET", "HEAD", "DELETE", "OPTIONS"].forEach(item => {
-  http[item.toLowerCase()] = function (url, config) {
-    if (!_.isPlainObject(config)) config = {};
-    config['url'] = url;
-    config['method'] = item;
-    return http(config);
-  };
-});
-["POST", "PUT", "PATCH"].forEach(item => {
-  http[item.toLowerCase()] = function (url, body, config) {
-    if (!_.isPlainObject(config)) config = {};
-    config['url'] = url;
-    config['method'] = item;
-    config['body'] = body;
-    return http(config);
-  };
-});
-
-export default http;
-```
 
 
 
@@ -5553,14 +5206,14 @@ export default BaseRoute
          import { Navigate } from "react-router";
          import { lazy } from "react";
          
+         const withSuspense = (Component: LazyExoticComponent<ComponentType>) => (
+             <Suspense fallback={<div>Loading。。。</div>}>
+                 <Component/>
+             </Suspense>
+         )
+         
+         
          const MainLayout = lazy(() => import("@/pages/page1.tsx"));
-         
-         const withSuspense = (comp: JSX.element) => {
-             <React.Suspense fallback={<div>Loading......</div>}>
-                 {comp}
-             </React.Suspense>
-         }
-         
          // 注意顺序：精确匹配的 "/" 在前，通配符 "*" 在后
          const Aroutes = [
            {
@@ -5703,6 +5356,415 @@ export default BaseRoute
 
 
 
+
+
+
+# 封装企业级fetch请求库①
+
+### axios 数据交互解决方案
+
+> Axios 是一个基于 **Promise** 的 HTTP 客户端，适用于浏览器和 Node.js 环境，支持拦截请求/响应、自动转换 JSON、取消请求等强大功能。
+>
+> **Axios = Promise 封装的 HTTP 客户端**
+>            ✅ 浏览器 + Node.js 双端支持
+>            ✅ 自动 JSON 转换 | 拦截器体系 | 取消请求 | XSRF 防护
+>            ✅ **关键优势**：企业级项目中**统一管理请求逻辑**的能力（拦截器链是灵魂）
+>
+> **安装 axios: yarn  add axios**
+>
+> ✨ **终极建议**：
+> **“小项目用 Fetch + 工具函数封装，中大型项目用 Axios + 拦截器体系 + 上层状态管理”**
+> 技术无绝对优劣，**匹配团队能力与项目复杂度**才是关键！
+
+✅ **最佳实践建议**
+
+- 项目中**始终使用实例**（`axios.create`）统一管理配置
+- 通过**拦截器**集中处理认证、错误、加载状态
+- **async/await + try/catch** 使代码更清晰
+- 封装业务请求函数（如 `userApi.getUser()`），避免散落 axios 调用
+
+
+
+🔑 高频实用技巧
+
+```tsx
+index.tsx
+/*
+*  创建axios 实例
+* */
+import axios from "axios";
+
+const instance =axios.create({
+    /*
+    * 请求路径的抽取
+    * */
+    baseURL: "http://tech.wolfcode.cn:23683",
+    /*
+    * 每次请i去的国企实践，这次请求默认为20s 之后这个请求就是失败了的
+    *
+    * */
+    timeout:20000
+})
+
+/*
+*  请求拦截器
+* */
+instance.interceptors.request.use(config =>{
+    return config
+},err =>{
+    return Promise.reject(err)
+});
+
+
+/*
+* 响应拦截器
+* */
+
+instance.interceptors.response.use( res=>{
+    return res.data
+}, err =>{
+    return Promise.reject(err)
+})
+
+
+export default  instance;
+
+```
+
+```tsx
+api.ts
+
+import request from "@/request/index.tsx";
+
+/*
+* 请求中，请求参数和返回的类型都需要进行约束
+* */
+export const  CaptchaAPIRes = ():Promise<CaptchaAPIRes> =>request.get("/prod-api/captchaImage")
+```
+
+
+
+### fetch 语法
+
+```markdown
+/*
+向服务器发送数据请求的方案：
+  第一类： XMLHttpRequest
+     + ajax: 自己辨析请求的逻辑和步骤
+     + axios: 第三方库，对XMLHttpRequest 进行封装（基于promise 进行封装）
+  第二类： fetch
+     ES6 内置的API，本省 即是基于promise ，用权限的方案实现客户端和服务器端的数据请求
+     + 不兼容IE
+     + 机制的完善度上，还是不如XMLHttpRequest 的，（列入： 无法设置超时时间。没有内置的请求中断的处理）
+  第三类： 其他方案。主要是跨域为主
+     + jsonp
+     + postMessage
+     + 利用img的src 发送请求，实现数据埋点和上报   
+
+let promise 实例(p)=fetch(url,配置项)
+   + 当请求成给，p 的状态是fulfilled, 值是请i去回来的内容，如果请求失败，p 的状态是rejected ，值是失败原因
+   + fetch  和 axios 区别：
+       ++ 在fetch 中，只要服务器有反馈信息，都说明网络请求成给，组后的实例p 都是fulfilled
+       ++ 在axios 中， 只有返回黄台吗是以2开始的，才会u让实例是成功状态，只有服务器没有任何反馈，实例p 才是rejected
+配置项： 
+   + method: 请求的方式，默认是GET(GET、HEAD、DELETE、OPTIONS、POST、PUT、PATCH)  
+   + mode  请求模式： (no-cors、*cors、 same-origin)
+   + catch: 缓存： 默认default, (*default,no-catche,reload,force-catche,only-if-cached)
+   + credentials 资源凭证(列如：cookie)(include,*same-origin,omit)
+       ++ fetch 默认情况下，跨域请求中，是不允许携带资源凭证的，只有同源下才允许
+       ++ include: 同源和跨域下都可以和
+       ++ same-origin: 同源下才可以
+       ++ omit: 都不可以
+  + headers: 普通对象{}/Headers 实例
+    自定义的请i去头信息
+  + body: 设置请求主体信息
+    只适用于Post 系列请求
+    body 设置的格式有要求，
+       ++ JSON 字符串 
+       ++ URLENCODED application/x-www-form-urlencoded 字符串('xxx=xxx&xxx=xxx')
+       ++ 普通字符串 text/plain
+       ++ FormData 对象， 主要 运用在文件上传( 或者表单提交)的操作中
+            let  fm = new FormData();
+            fm.append('file',文件)
+       ++ 二进制 或者buffer格式   
+我们发现，相比axios ， fetch 没有对GET 系列请i去，问好传参的信息做特殊的处理(axios 中基于params 设置了问好参数信息，) ，需要自己手动凭借到URL的末尾才可以
+*/
+
+/*
+Headers 类，头部处理(请求头或者响应头)  Headerws.protoType
+  Headers.prototype
+   + append 新增头信息
+   + deleted  删除头部信息
+   + forEach（value,key）: 迭代获取所有头部信息
+   + get： 获取某个头部信息
+   + has: 验证是否包含某个信息
+*/
+    
+let head = new Headers;
+  head.append('Context-Type','application/json');
+ 
+let p = fetch('/api/getTaskList');
+   console.log(p)
+   headers: head
+   
+p.then(response =>{
+   
+}).catch(reson =?{
+
+})
+
+
+```
+
+
+
+
+
+## **服务器返回状态处理逻辑**
+
+
+
+```jsx
+服务器返回的response 独享(Response 类的实例)
+    私有属性
+       body 响应 主题信息 ( 它是一个ReadableStream 可读流)
+       headers 响应头信息 (它是Headers 类的实例)
+       statuc/statusText  返回的HTTP 状态码及其描述
+let p = fetch('/api/getTaskList');
+   console.log(p)
+   headers: head
+   
+p.then(response =>{
+   // 进入THEN 中的时候，不一定代表成功了，可能是各种状态码
+       let {headers,status,statusText} =response;
+       if(/^(2|3)\d{2}$/.test(status)){
+            console.log('成功'，response)
+             return;
+       }
+       // 获取失败对象，状态码不对
+       return Promise.reject({
+           code: -100,
+           status,
+           statusText
+        });
+}).catch(reson =?{
+          
+})       
+       
+```
+
+
+
+## 服务器返回状态成功处理逻辑
+
+
+
+> Response.protoType
+>
+> -  arrayBuffer
+> -  blob
+> -  formData
+> -  json
+> -  text
+> -  …….
+>
+>  这些方法即使用来处理body 可读流信息，可以把可读流替换成我们需要的格式，只不过返回值是一个promise 实例，这样可以避免返回的信息在转化中 出现问题（列如：服务器返回的是一个可读流，我们转化为json 对象肯定是不对的，此时可以 让其返回一个失败的实例即可）
+
+
+
+
+
+```jsx
+
+
+fetch(url,{
+    method: 'post',
+    headers:{
+        'Content-Type':'application.x-www-form-urlencoded'
+    }
+    boyd:  qs.stringify({
+      task: '我学会了fetch 操作'
+})
+})
+```
+
+
+
+fetch  中的请求中断
+
+
+
+```jsx
+
+/* fetch 中的请求中断 */
+let ctrol = new AbortController();
+
+fetch('/api/getTaskList', {
+// 请求中断
+    signal: ctrol.signal
+}).then(response => {
+
+    let {status, statusText} = response;
+    if (/^(2/3)\d{2}$/.test(status))
+    return response.json();
+
+    return Promise.reject({
+
+        code: -100,
+        status,
+        statusText
+    });
+
+}).then(value => {
+    console.log('最终处理后的结果:', value);
+}).catch(reason => {
+//
+    console.dir(reason)
+});
+// 立即中断请求 ctrol.abort();
+```
+
+
+
+# 封装企业级fetch 请求库②
+
+```jsx
+// 核心解构模型
+http([config])
+ + url 请求地址
+ + credentials 携带资源凭证 *including/same-origin/omit
+ + headers: null 自定义的请求头信息(格式必须是纯粹对象)
+ + body: null 请求主题信息()
+ + params: null  设定问好传入参数信息，
+ + responseType  预设服务器退回结果的读取方式 *json/text/arrayBuffer/blob
+ + signal 中断请求的信息
+ 
+http.get/head/delete/options(url,config) 
+http.post/put/patch(url,body.config)
+```
+
+**封装http请求**
+
+```jsx
+/*
+ http([config])
+   + url 请求地址
+   + method 请求方式  *GET/DELETE/HEAD/OPTIONS/POST/PUT/PATCH
+   + credentials 携带资源凭证  *include/same-origin/omit
+   + headers:null 自定义的请求头信息「格式必须是纯粹对象」
+   + body:null 请求主体信息「只针对于POST系列请求，根据当前服务器要求，如果用户传递的是一个纯粹对象，我们需要把其变为urlencoded格式字符串(设定请求头中的Content-Type)...」
+   + params:null 设定问号传参信息「格式必须是纯粹对象，我们在内部把其拼接到url的末尾」
+   + responseType 预设服务器返回结果的读取方式  *json/text/arrayBuffer/blob
+   + signal 中断请求的信号
+ -----
+ http.get/head/delete/options([url],[config])  预先指定了配置项中的url/method
+ http.post/put/patch([url],[body],[config])  预先指定了配置项中的url/method/body
+ */
+
+import _ from '../assets/utils';
+import qs from 'qs';
+import { message } from 'antd';
+
+/* 核心方法 */
+const http = function http(config) {
+  // initial config & validate 「扩展：回去后，可以尝试对每一个配置项都做校验?」
+  if (!_.isPlainObject(config)) config = {};
+  config = Object.assign({
+    url: '',
+    method: 'GET',
+    credentials: 'include',
+    headers: null,
+    body: null,
+    params: null,
+    responseType: 'json',
+    signal: null
+  }, config);
+  if (!config.url) throw new TypeError('url must be required');
+  if (!_.isPlainObject(config.headers)) config.headers = {};
+  if (config.params !== null && !_.isPlainObject(config.params)) config.params = null;
+
+  let { url, method, credentials, headers, body, params, responseType, signal } = config;
+  // 处理问号传参
+  if (params) {
+    url += `${url.includes('?') ? '&' : '?'}${qs.stringify(params)}`;
+  }
+
+  // 处理请求主体信息：按照我们后台要求，如果传递的是一个普通对象，我们要把其设置为urlencoded格式「设置请求头」？
+  if (_.isPlainObject(body)) {
+    body = qs.stringify(body);
+    headers['Content-Type'] = 'application/x-www-form-urlencoded';
+  }
+
+  // 类似于axios中的请求拦截器：每一个请求，递给服务器相同的内容可以在这里处理「例如：token」
+  let token = localStorage.getItem('tk');
+  if (token) headers['authorization'] = token;
+
+  // 发送请求
+  method = method.toUpperCase();
+  config = {
+    method,
+    credentials,
+    headers,
+    cache: 'no-cache',
+    signal
+  };
+  if (/^(POST|PUT|PATCH)$/i.test(method) && body) config.body = body;
+  return fetch(url, config)
+    .then(response => {
+      let { status, statusText } = response;
+      if (/^(2|3)\d{2}$/.test(status)) {
+        // 请求成功:根据预设的方式，获取需要的值
+        let result;
+        switch (responseType.toLowerCase()) {
+          case 'text':
+            result = response.text();
+            break;
+          case 'arraybuffer':
+            result = response.arrayBuffer();
+            break;
+          case 'blob':
+            result = response.blob();
+            break;
+          default:
+            result = response.json();
+        }
+        return result;
+      }
+      // 请求失败：HTTP状态码失败
+      return Promise.reject({
+        code: -100,
+        status,
+        statusText
+      });
+    })
+    .catch(reason => {
+      // 失败的统一提示
+      message.error('当前网络繁忙，请您稍后再试~');
+      return Promise.reject(reason); //统一处理完提示后，在组件中获取到的依然还是失败
+    });
+};
+
+/* 快捷方法 */
+["GET", "HEAD", "DELETE", "OPTIONS"].forEach(item => {
+  http[item.toLowerCase()] = function (url, config) {
+    if (!_.isPlainObject(config)) config = {};
+    config['url'] = url;
+    config['method'] = item;
+    return http(config);
+  };
+});
+["POST", "PUT", "PATCH"].forEach(item => {
+  http[item.toLowerCase()] = function (url, body, config) {
+    if (!_.isPlainObject(config)) config = {};
+    config['url'] = url;
+    config['method'] = item;
+    config['body'] = body;
+    return http(config);
+  };
+});
+
+export default http;
+```
 
 
 
