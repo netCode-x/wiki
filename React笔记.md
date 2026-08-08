@@ -841,101 +841,7 @@ git push -u origin 本地分支名:新分支名 or 本地支名（默认推送�
 
 ### 合并分支
 
-```g
-$ git tree
-* commit 066d1511f8bfb913b40a204a60ca26427f4c0a38 (HEAD -> v1.0.0, origin/1.0.2)
-| Author: yangkaihu <yangkaihu@yeah.net>
-| Date:   Sat May 23 11:03:52 2026 +0800
-|
-|     modify React.cmd
-|
-* commit cc4cd2d824d3f9aba3d17f1701b3833b3d87c3a7 (1.0.2)
-| Author: yangkaihu <yangkaihu@yeah.net>
-| Date:   Sat May 16 14:19:14 2026 +0800
-|
-|     提交笔记
-|
-* commit 8c6034df581693f24b0260b3b6803b8cfff7e2df (origin/1.0.1)
-| Author: yangkaihu <yangkaihu@yeah.net>
-| Date:   Tue May 12 19:25:47 2026 +0800
-|
-|     最终提交
-|
-* commit cc70d3ad1b2d9b32ff9e2b9fb1a782aebf25d3a4
-| Author: yangkaihu <yangkaihu@yeah.net>
-| Date:   Sun May 10 17:14:22 2026 +0800
-|
-|     更新了镜像地址
-|
-* commit 1ca8b62aaa9cc21496dd98975ef3e4c40d2ec02b
-| Author: yangkaihu <yangkaihu@yeah.net>
-| Date:   Sat May 9 20:02:39 2026 +0800
-|
-|     chmod tab
-|
-* commit 629981b4f8a3e03a8f983e7f8657568be09104c5
-| Author: yangkaihu <yangkaihu@yeah.net>
-| Date:   Sat May 9 19:50:40 2026 +0800
-|
-|     修改了React 文件内容中的相关信息
-|
-* commit 8a9c1808db9f7633cca4ed4f4afad7c17ae60848
-| Author: yangkaihu <yangkaihu@yeah.net>
-| Date:   Sat May 9 19:08:02 2026 +0800
-|
-|     提交记录
-|
-* commit dc22bdb1d81de4c926fc6065b4be90404bf74e82
-| Author: netCode-x <yangkaihu@yeah.net>
-| Date:   Tue May 5 13:30:19 2026 +0800
-|
-|     Update React笔记.md
-|
-* commit 1d16585ec13f5dad9f41a8bab8ea6aa00585b561
-| Author: yangkaihu <yangkaihu@yeah.net>
-| Date:   Tue May 5 11:27:07 2026 +0800
-|
-|     react 笔记做了一些内容上的修改和增加
-|
-* commit e9cc8608a6ca0b7235a9686f6c9e8171409d67cb (origin/1.0.0, newFile)
-| Author: yangkaihu <yangkaihu@yeah.net>
-| Date:   Mon May 4 18:10:56 2026 +0800
-|
-|     对笔记做了浓缩
-|
-* commit 4ce3c57cf512dc7217ff44e1eb9f3d854bd80c73 (origin/main, origin/HEAD, main)
-  Author: yangkaihu <yangkaihu@yeah.net>
-  Date:   Sun May 3 09:03:40 2026 +0800
-
-      First commit
-(END)
-| Author: netCode-x <yangkaihu@yeah.net>
-| Date:   Tue May 5 13:30:19 2026 +0800
-|
-|     Update React笔记.md
-|
-* commit 1d16585ec13f5dad9f41a8bab8ea6aa00585b561
-| Author: yangkaihu <yangkaihu@yeah.net>
-| Date:   Tue May 5 11:27:07 2026 +0800
-|
-|     react 笔记做了一些内容上的修改和增加
-|
-* commit e9cc8608a6ca0b7235a9686f6c9e8171409d67cb (origin/1.0.0, newFile)
-| Author: yangkaihu <yangkaihu@yeah.net>
-| Date:   Mon May 4 18:10:56 2026 +0800
-|
-|     对笔记做了浓缩
-|
-* commit 4ce3c57cf512dc7217ff44e1eb9f3d854bd80c73 (origin/main, origin/HEAD, main)
-  Author: yangkaihu <yangkaihu@yeah.net>
-  Date:   Sun May 3 09:03:40 2026 +0800
-
-      First commit
-
-======================================================================================
-```
-
-根据你提供的 Git 历史，当前状态如下：
+根提供的 Git 历史，当前状态如下：
 
 - **当前分支**：`v1.0.0`（HEAD 指向 `066d151`）
 - **`main` 分支**：指向 `4ce3c57`（最早的那个 `First commit`）
@@ -1117,7 +1023,7 @@ git branch -dr origin/1.0.1
 
 # Linux  
 
-## Linux 安装 RockyLinux
+## Linux 安装 RockyCentos
 
 1.  下载： [VM](https://www.sysgeek.cn/install-vmware-workstation-pro/#0-下载-vmware-workstation-pro-个人免费版) 和 镜像 [centos8](https://wiki.centos.org/Download.html)    [almalinux](https://almalinux.org/get-almalinux/)   或者 安装   [RockeyLinux](https://rockylinux.org/download)
 
@@ -1502,10 +1408,6 @@ export CLASSPATH=.:$JAVA_HOME/lib/dt.jar:$JAVA_HOME/lib/tools.jar
 
 
 
-
-
-
-
 ### Linux 二进制部署（无 Docker 环境）
 
 ```markdown
@@ -1516,6 +1418,7 @@ yum install -y java-21-openjdk java-21-openjdk-devel
 
 # 2. 下载并解压 Nexus  /opt/devtools/
 wget https://download.sonatype.com/nexus/3/nexus-3.91.1-04-linux-x86_64.tar.gz
+
 tar -zxvf nexus-3.91.1-04-linux-x86_64.tar.gz -C /opt/
 
 # 创建软链接（方便后续升级）
@@ -1585,7 +1488,7 @@ cat /opt/sonatype-work/nexus3/admin.password
 3. 点击 **Create repository** → 选择 `maven2 (proxy)`
 4. 填写配置：
    - **Name**: `aliyun-maven`
-   - **Remote storage**:    http://maven.aliyun.com/nexus/content/groups/public/
+   - **Remote storage**:   http://maven.aliyun.com/nexus/content/groups/public/
 5. 点击 **Create repository**
 6. 将 `aliyun-maven` 添加到 `maven-public` 仓库组中（编辑 `maven-public`，在 Member repositories 中移动）
 
@@ -1762,12 +1665,12 @@ Nexus 仓库类型的核心设计决定的：
         <repository>
             <id>nexus-releases</id>
             <name>netcoding-x</name>
-            <url>http://192.168.100.101:8081/repository/netcoding-x</url>
+            <url>http://ip:port/repository/netcoding-x</url>
         </repository>
         <snapshotRepository>
             <id>nexus-snapshots</id>
             <name>Snapshots Repository</name>
-            <url>http://192.168.100.101:8081/repository/maven-snapshots</url>
+            <url>http://ip:port/repository/maven-snapshots</url>
         </snapshotRepository>
     </distributionManagement>
 ```
@@ -1810,7 +1713,7 @@ xml （推荐如下使用maven-public）
         <mirrorOf>*</mirrorOf>
         <name>Nexus Private Repository</name>
         <!-- 使用仓库组地址，它聚合了多个仓库 -->
-        <url>http://192.168.100.101:8081/repository/maven-public/</url>
+        <url>http://ip:port/repository/maven-public/</url>
     </mirror>
 </mirrors>
 ```
@@ -1829,7 +1732,7 @@ xml
 <repositories>
     <repository>
         <id>nexus-private</id>
-        <url>http://192.168.100.101:8081/repository/maven-public/</url>
+        <url>http://ip:port/repository/maven-public/</url>
         <releases>
             <enabled>true</enabled>
         </releases>
@@ -1902,10 +1805,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->                                       
+>                                                 
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->                                       
+>                                                 
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
@@ -1962,98 +1865,6 @@ xml
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 # Node配置和安装
 
 Node提供了运行javaScript环境和平台而npm提供了管理这个平台上使用的代码库（包）的工具
@@ -2075,7 +1886,7 @@ Node提供了运行javaScript环境和平台而npm提供了管理这个平台上
 
 > registry = "http://registry.npmmirror.com/"  ||  npm config set registry http://registry.npmmirror.com/
 
-一般情况，安装npm 时，默认会 在C:\Users\yangkaihu 目录下生成一个.npmrc  文件，该文件便是 npm  的 镜像文件
+一般情况，安装npm 时，默认会 在C:\Users\yang目录下生成一个.npmrc  文件，该文件便是 npm  的 镜像文件
 
 2. 管理员cmd 模式开启node管理版本功能: nvm on , 之后便可以下载 nvm install [版本号];使用指定nodejs 版本：nvm use [版本号]
 
@@ -2124,6 +1935,22 @@ $ nvm use 4.6.2       // 将node版本切换到4.6.2版本
 $ nvm root　　　　     // 查看nvm安装路径 
 $ nvm install latest  //下载最新的node版本和与之对应的npm版本
 ```
+
+
+
+## pip 
+
+配置全局镜像源
+
+```cmd
+pip config set global.index-url https://pypi.mirrors.ustc.edu.cn/simple/   |   https://mirrors.aliyun.com/pypi/simple/
+```
+
+
+
+
+
+
 
 
 
@@ -5359,7 +5186,7 @@ export default BaseRoute
 
 
 
-# 封装企业级fetch请求库①
+# 企业级封装fetch请求库
 
 ### axios 数据交互解决方案
 
@@ -5372,75 +5199,13 @@ export default BaseRoute
 >
 > **安装 axios: yarn  add axios**
 >
-> ✨ **终极建议**：
-> **“小项目用 Fetch + 工具函数封装，中大型项目用 Axios + 拦截器体系 + 上层状态管理”**
-> 技术无绝对优劣，**匹配团队能力与项目复杂度**才是关键！
-
-✅ **最佳实践建议**
-
-- 项目中**始终使用实例**（`axios.create`）统一管理配置
-- 通过**拦截器**集中处理认证、错误、加载状态
-- **async/await + try/catch** 使代码更清晰
-- 封装业务请求函数（如 `userApi.getUser()`），避免散落 axios 调用
+> **小项目用 Fetch + 工具函数封装，中大型项目用 Axios + 拦截器体系 + 上层状态管理**
 
 
 
-🔑 高频实用技巧
-
-```tsx
-index.tsx
-/*
-*  创建axios 实例
-* */
-import axios from "axios";
-
-const instance =axios.create({
-    /*
-    * 请求路径的抽取
-    * */
-    baseURL: "http://tech.wolfcode.cn:23683",
-    /*
-    * 每次请i去的国企实践，这次请求默认为20s 之后这个请求就是失败了的
-    *
-    * */
-    timeout:20000
-})
-
-/*
-*  请求拦截器
-* */
-instance.interceptors.request.use(config =>{
-    return config
-},err =>{
-    return Promise.reject(err)
-});
 
 
-/*
-* 响应拦截器
-* */
 
-instance.interceptors.response.use( res=>{
-    return res.data
-}, err =>{
-    return Promise.reject(err)
-})
-
-
-export default  instance;
-
-```
-
-```tsx
-api.ts
-
-import request from "@/request/index.tsx";
-
-/*
-* 请求中，请求参数和返回的类型都需要进行约束
-* */
-export const  CaptchaAPIRes = ():Promise<CaptchaAPIRes> =>request.get("/prod-api/captchaImage")
-```
 
 
 
@@ -5626,7 +5391,7 @@ fetch('/api/getTaskList', {
 
 
 
-# 封装企业级fetch 请求库②
+## 封装企业级fetch 请求库
 
 ```jsx
 // 核心解构模型

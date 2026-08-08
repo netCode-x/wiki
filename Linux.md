@@ -2527,6 +2527,571 @@ for parent in chain([start_path], start_path.parents):
 
 
 
+# 搭建系统资源管理监控
+
+### 第一步：安装grafana prometheus及node_exporter
+
+下载RPM包（请以官网最新链接为准）
+
+wget https://dl.grafana.com/grafana/release/13.1.3/grafana_13.1.3_31135815010_linux_amd64.rpm
+
+安装
+
+sudo yum install -y grafana_13.1.3_31135815010_linux_amd64.rpm
+
+
+
+安装完成后，通过系统服务启动Grafana，并设置为开机自启
+
+```sh
+# 修改grafana 的基本配置信息
+
+vim /etc/grafana/grafan.ini
+
+.....
+
+[users]
+allow_sign_up = true            # ✅ 允许注册
+allow_org_create = true         # ✅ 允许创建组织
+auto_assign_org = true          # ✅ 自动分配组织
+auto_assign_org_id = 1
+auto_assign_org_role = Viewer
+login_hint = email or username  # ✅ 提示用户可用邮箱登录
+password_hint = password
+default_theme = dark            # ✅ 暗色主题
+
+[security]
+admin_user = admin
+admin_password = admin
+admin_email = admin@yeah.net    # ✅ 已配置
+
+[server]
+# The http port to use
+http_port = 8848  # ✅ 建议 重新设置一个端口号访问
+
+# 启动Grafana服务
+sudo systemctl start grafana-server
+
+# 设置开机自启
+sudo systemctl enable grafana-server
+
+# 查看服务状态
+sudo systemctl status grafana-server
+```
+
+开通防火墙： firewall-cmd –zone=public –add-port=8848/tcp –permanet
+
+服务启动后，默认端口3000，在浏览器访问 `http://<你的服务器IP>:3000`，使用默认账号密码 `admin/admin` 登录，首次登录会强制修改密码
+
+
+
+Grafana 本身不存储数据，需要连接一个数据源来获取监控指标。对于 Linux 服务器资源监控，最经典的组合是 **Grafana + Prometheus + Node Exporter**
+
+- **部署 Prometheus 和 Node Exporter**：在需要监控的服务器上部署 Node Exporter（默认端口 9100），它会采集 CPU、内存、磁盘等数据。然后配置 Prometheus 去抓取 Node Exporter 的数据。
+
+     
+
+##### 第一部分：部署数据采集器 (Node Exporter)
+
+> 这是整个监控链路的数据源头。`node_exporter` 是一个轻量级的程序，会采集服务器的CPU、内存、磁盘等硬件和操作系统指标，并等待Prometheus来拉取。建议将它安装在你**需要监控的每一台Linux服务器**上。
+
+1. **下载与安装**
+   首先，通过 `wget` 下载最新稳定版的 `node_exporter`（可以从[官方下载页面](https://prometheus.io/download/#node_exporter)获取最新版本号），然后解压并安装
+
+```sh
+# 下载 (请用实际最新版本号替换 v1.9.1，或从官网获取)
+wget https://github.com/prometheus/node_exporter/releases/download/v1.9.1/node_exporter-1.9.1.linux-amd64.tar.gz
+# 解压
+tar xvfz node_exporter-1.9.1.linux-amd64.tar.gz
+# 将二进制文件移动到系统路径 (推荐)
+sudo mv node_exporter-1.9.1.linux-amd64/node_exporter /usr/local/bin/
+```
+
+2. **创建服务并启动**
+   为了确保 `node_exporter` 能持续稳定运行并在服务器重启后自动启动，推荐使用 `systemd` 将其托管为系统服务
+
+创建服务文件 `/etc/systemd/system/node_exporter.service`，并写入以下内容：
+
+```ini
+[Unit]
+Description=Prometheus Node Exporter
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=nobody
+Group=nobody  # 这里需要注意： 在 CentOS/RHEL 系统中，默认的“无特权”组是 nobody，而不是 nogroup（Debian/Ubuntu 系统常用 nogroup ， 生产环境出于安全考虑，不建议以 root 权限运行 node_exporter ， 可以单独配置用户组管理，推荐
+
+Type=simple
+ExecStart=/usr/local/bin/node_exporter
+
+[Install]
+WantedBy=multi-user.target
+```
+
+3. 重新加载 `systemd`，启动并启用服务
+
+```sh
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now node_exporter
+sudo systemctl status node_exporter # 检查运行状态，应显示 active (running)
+```
+
+4. **验证采集器是否工作**
+   在服务器本地执行以下命令，如果能返回大量以 `node_` 开头的指标数据，说明采集器已正常运行。
+
+bash
+
+```
+curl http://localhost:9100/metrics
+```
+
+
+
+> **注意**：9100端口是 `node_exporter` 的默认端口，如果服务器有防火墙，需要开放此端口，以便Prometheus能够访问
+
+
+
+现在，你需要告诉Prometheus服务器去哪里拉取 `node_exporter` 采集到的数据。
+
+#####  第二部分：部署prometheus 服务
+
+###### 第一步：首先创建用户组
+
+创建 Prometheus 运行所需的专用用户和目录。这是一个重要的安全实践，避免服务拥有过高权限
+
+```sh
+# 创建一个无登录权限的系统用户
+sudo useradd --no-create-home --system --shell /usr/sbin/nologin prometheus
+
+# 创建配置和数据存储目录
+sudo mkdir -p /etc/prometheus
+sudo mkdir -p /var/lib/prometheus
+```
+
+######  第二步：下载并安装 Prometheus
+
+去[Prometheus 官方下载页面](https://prometheus.io/download/)找到最新稳定版的下载链接，然后用 `wget` 下载
+
+```sh
+# 进入临时目录下载 (请将 VERSION 替换为最新版本号，例如 2.53.0)
+cd /tmp
+wget https://github.com/prometheus/prometheus/releases/download/v2.53.0/prometheus-2.53.0.linux-amd64.tar.gz
+
+# 解压
+tar -xzf prometheus-2.53.0.linux-amd64.tar.gz
+
+cd prometheus-2.53.0.linux-amd64/
+```
+
+将二进制文件、控制台模板和配置文件复制到正确的位置
+
+```sh
+# 复制二进制文件到系统路径
+sudo cp prometheus promtool /usr/local/bin/
+
+# 复制控制台模板和库
+sudo cp -r consoles console_libraries /etc/prometheus/
+
+# 复制主配置文件
+sudo cp prometheus.yml /etc/prometheus/prometheus.yml
+
+# 将整个配置目录的所有权交给 prometheus 用户
+sudo chown -R prometheus:prometheus /etc/prometheus /var/lib/prometheus
+```
+
+###### 第三步： 配置 Prometheus 为系统服务
+
+这是让 Prometheus 能在后台稳定运行的关键步骤。使用 `systemd` 可以方便地管理它的启动、停止和开机自启
+
+1. **创建服务文件**：使用 `vi` 或 `vim` 创建 `/etc/systemd/system/prometheus.service`。
+
+   bash
+
+   ```
+   sudo vi /etc/systemd/system/prometheus.service
+   ```
+
+2. **写入以下内容**：
+
+   ```ini
+   [Unit]
+   Description=Prometheus Time Series Collection and Processing Server
+   Wants=network-online.target
+   After=network-online.target
+   
+   [Service]
+   User=prometheus
+   Group=prometheus
+   Type=simple
+   ExecStart=/usr/local/bin/prometheus \
+       --config.file=/etc/prometheus/prometheus.yml \
+       --storage.tsdb.path=/var/lib/prometheus/ \
+       --web.console.templates=/etc/prometheus/consoles \
+       --web.console.libraries=/etc/prometheus/console_libraries \
+       --web.listen-address=:9090
+   
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   这个文件告诉系统：以 `prometheus` 用户的身份运行，使用 `/etc/prometheus/prometheus.yml` 作为配置文件，数据存储在 `/var/lib/prometheus/`，并监听默认的 `9090` 端口
+
+启动服务
+
+1.  ```sh
+    # 重新加载 systemd 配置
+    sudo systemctl daemon-reload
+    
+    # 启动 Prometheus 服务
+    sudo systemctl start prometheus
+    
+    # 设置 Prometheus 开机自启
+    sudo systemctl enable prometheus
+    
+    # 检查服务运行状态，确保显示为 active (running)
+    sudo systemctl status prometheus
+    ```
+
+   
+
+
+
+验证部署结果
+
+**通过浏览器访问**：在浏览器中输入 `http://<你的服务器IP>:9090`。如果能看到 Prometheus 的 Web UI，说明服务已成功运行
+
+
+
+### 第二步：配置数据源 (Data Source)
+
+##### 第一部分：配置Prometheus服务器
+
+>  现在，你需要告诉Prometheus服务器去哪里拉取 `node_exporter` 采集到的数据
+
+1. **编辑Prometheus配置文件**
+   找到并编辑Prometheus的配置文件 `prometheus.yml`。
+
+   bash
+
+   ```
+   sudo vi /etc/prometheus/prometheus.yml
+   ```
+
+2. **添加抓取任务**
+
+   在 `scrape_configs` 部分下，添加一个新的 `job_name`，将 `targets` 改为你运行 `node_exporter` 的服务器IP地址和端口9100
+
+   ```yam
+   scrape_configs:
+     # 抓取 Prometheus 自身的监控指标
+     - job_name: "prometheus"
+       static_configs:
+         - targets: ["192.168.100.101:9090"]
+   
+     # 抓取 Node Exporter 的监控指标 , 注意 这里必须要加入这个数据源的获取任务
+     - job_name: "node_exporter"
+       static_configs:
+         - targets: ["192.168.100.101:9100"]
+   ```
+
+   **安全提示**：`prometheus.yml` 文件对缩进非常敏感，建议使用专业的文本编辑器编辑
+
+   ### 两个 Job 各自的作用
+
+   | Job 名称        | 监控对象                 | 采集的数据示例                                 | 用途                                         |
+   | :-------------- | :----------------------- | :--------------------------------------------- | :------------------------------------------- |
+   | `prometheus`    | **Prometheus 自身**      | 内存使用量、HTTP请求数、抓取延迟、文件描述符数 | 监控监控系统本身是否健康，告警排查           |
+   | `node_exporter` | **Linux 服务器硬件和OS** | CPU、内存、磁盘、网络流量、负载、进程数        | 服务器的资源使用情况，是日常运维最核心的数据 |
+
+   ### 🔍 详细解释
+
+   #### 1️⃣ `job_name: "prometheus"` — 监控 Prometheus 自己
+
+   这是**默认配置**，就像“医生给自己做体检”。它采集 Prometheus 服务自身的运行状态：
+
+   text
+
+   ```
+   # 采集的指标示例：
+   prometheus_tsdb_head_samples_appended_total    # 已写入的样本数
+   prometheus_engine_query_duration_seconds       # 查询耗时
+   prometheus_http_requests_total                 # HTTP 请求数
+   go_memstats_alloc_bytes                        # 内存使用
+   ```
+
+   
+
+   **为什么需要？**
+
+   - 确保 Prometheus 服务本身正常运行
+   - 发现性能瓶颈（如抓取超时、存储不足）
+   - 用于告警：`prometheus` 挂了，你的监控就全黑了
+
+   ------
+
+   #### 2️⃣ `job_name: "node_exporter"` — 监控 Linux 服务器
+
+   这是你**真正需要的**业务监控数据来源。它采集服务器的硬件和操作系统指标：
+
+   text
+
+   ```
+   # 采集的指标示例：
+   node_cpu_seconds_total          # CPU 使用时间
+   node_memory_MemAvailable_bytes  # 可用内存
+   node_filesystem_avail_bytes     # 磁盘剩余空间
+   node_network_receive_bytes_total # 网络接收流量
+   node_load1                     # 系统负载 1分钟
+   ```
+
+   
+
+   **为什么需要？**
+
+   - 查看服务器 CPU 是否跑满（项目性能问题排查）
+   - 内存是否泄漏（OOM 风险预警）
+   - 磁盘是否快满了（日志清理决策）
+   - 网络流量是否异常（被攻击判断）
+
+   
+
+   ### 💡 一句话总结
+
+   > **`prometheus` job 是“监控监控系统的”，`node_exporter` job 是“监控被监控的服务器”的。两者加起来，你才能知道“监控系统是正常的，服务器也是正常的”。**
+
+   
+
+   
+
+   **重启Prometheus**
+   配置修改后，需要重启Prometheus服务使配置生效
+
+   ​              sudo systemctl restart prometheus
+
+3. **验证抓取状态**
+   在浏览器中打开 `http://<你的Prometheus服务器IP>:9090/targets`，你应该能看到刚刚添加的 `linux-server-monitor` 作业，并且其状态（State）为 **UP**。这表示Prometheus已经成功连接到 `node_exporter` 并开始拉取数据
+
+### 第三部分：在Grafana中添加数据源
+
+1. 登录 Grafana，点击左侧菜单的 **Connections** -> **Data sources**。
+2. 点击 **Add data source**，选择 **Prometheus**。
+3. 在 **URL** 字段中输入你的 Prometheus 服务地址（例如 `http://localhost:9090`）。
+4. **填写关键配置**
+   在配置页面，你只需要关注几个核心选项：
+   - **Name**：给这个数据源起一个方便识别的名字，例如 `Prometheus-Production`。
+   - **Prometheus server URL**：**这是最关键的一步**。请在这里填入你的**Prometheus服务器**的访问地址。例如 `http://localhost:9090`（如果Grafana和Prometheus在同一台机器）或 `http://<你的Prometheus服务器IP>:9090`。
+   - 其他选项保持默认即可。
+5. 点击底部的 **Save & test**，看到绿色成功提示即表示连接成功。
+
+
+
+### 创建监控仪表盘
+
+> Grafana 提供了两种方式来查看系统资源监控：**手动创建面板**和**导入现成模板**。我推荐你先用第二种方式快速看到效果，再学习第一种方式精细调整
+
+### 方式一：导入现成模板
+
+Grafana 官网有大量社区贡献的 Linux 服务器监控模板，最流行的是 Node Exporter 仪表盘（ID: `1860`）
+
+**操作步骤：**
+
+1. **进入导入页面**
+
+   - 点击左侧菜单栏的 **Dashboards**（四个方块图标）
+   - 点击 **New** 下拉菜单，选择 **Import**
+
+2. **输入模板 ID**
+
+   - 在 **Import via [grafana.com](https://grafana.com/)** 输入框中输入 `1860`  | **8919 **  | 12633
+   - 点击右侧的 **Load** 按钮
+
+3. **配置数据源**
+
+   - 在加载后的页面中，找到 **prometheus** 下拉框
+   - 选择你刚才添加的 `prometheus` 数据源
+   - 点击 **Import** 按钮
+
+4. **查看仪表盘**
+
+   - 导入成功后会自动跳转到仪表盘页面
+   - 你应该能看到类似下图的监控面板，包含 CPU、内存、磁盘、网络等指标：
+
+   如果没有数据，等待 10-15 秒让 Prometheus 先采集一轮数据，然后刷新页面（点击顶部刷新按钮或按 `F5`）。
+
+   
+
+   
+
+### 方式二：通过JSON/代码声明式创建
+
+> 如果你需要高度定制化的仪表盘，可以手动编写 JSON。Grafana 仪表盘的 JSON 结构包含 `title`、`panels`（面板定义）、`variables`（变量定义）等关键字段
+
+对于部署在传统虚拟机上的 Grafana，使用 JSON/代码声明式创建 Linux 监控仪表盘，标准方法是 **Provisioning（配置同步）**。它的核心思想是“配置即代码”，让你可以通过配置文件来管理仪表盘，便于版本控制和自动化部
+
+**准备 JSON 仪表盘文件**
+
+- **获取社区模板**：最快的办法是去 [Grafana 官网仪表盘页面](https://grafana.com/grafana/dashboards/) 找一个 Linux 监控模板，例如经典的“Node Exporter Full”（ID: 1860），然后下载它的 JSON 文件。
+- **手动编写**：如果你需要高度定制，也可以自己编写 JSON 文件。下面是一个最简示例，只包含一个显示 CPU 使用率的 panel：
+
+```json
+{
+  "title": "Linux Server监控",
+  "panels": [
+    {
+      "title": "CPU 使用率",
+      "targets": [
+        {
+          "expr": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)"
+        }
+      ]
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "instance",
+        "query": "label_values(node_uname_info, instance)",
+        "type": "query"
+      }
+    ]
+  }
+}
+```
+
+**配置 Provisioning 目录和文件**
+
+- **确定路径**：Grafana 会从特定的 `provisioning` 目录读取配置。默认在 Grafana 的安装目录下（如 Linux 下的 `/etc/grafana/provisioning/`）。你也可以在 Grafana 的主配置文件（`grafana.ini`）中修改路径。
+- **创建数据源配置文件（可选）**：这一步**不是必须的**，但如果你想完全自动化，可以在 `provisioning/datasources/` 目录下创建一个 YAML 文件（如 `prometheus.yaml`）来配置 Prometheus 数据源。这样你连在网页上配置数据源这一步都可以省掉。
+
+
+
+```yaml
+# provisioning/datasources/prometheus.yaml
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    url: http://localhost:9090
+    access: proxy
+    isDefault: true
+```
+
+1. - **创建仪表盘配置文件**：在 `provisioning/dashboards/` 目录下创建一个 YAML 文件（如 `default.yaml`），告诉 Grafana 去哪里找你的 JSON 仪表盘文件。
+
+   yaml
+
+   ```yaml
+   # provisioning/dashboards/default.yaml
+   apiVersion: 1
+   providers:
+     - name: 'Default' # 提供商名称，唯一即可
+       orgId: 1
+       folder: 'Linux Servers' # 在 Grafana 中创建的文件夹名称
+       type: file
+       disableDeletion: false
+       allowUiUpdates: true # 是否允许在 UI 上修改后覆盖此文件
+       options:
+         path: /var/lib/grafana/dashboards # 存放 JSON 文件的绝对路径
+   ```
+
+   
+
+   - **放置 JSON 文件**：将你准备好的 JSON 仪表盘文件放到上面 `options.path` 指定的目录下，例如 `/var/lib/grafana/dashboards/linux-monitoring.json`。 
+     - 需要注意的是，json 中 的 name 必须要和数据源名称一致
+     - 所有面板的 `datasource` 字段由 `"${DS_PROMETHEUS}"` 改为 `"prometheus"`。
+     - 所有模板变量（`templating.list`）中的 `datasource` 也同步改为 `"prometheus"`。
+     - `__inputs` 数组被清空（导入时不再要求映射数据源）。
+     - 其余配置（面板、查询、样式、变量定义等）完全保留原样
+
+2. **重启或等待加载**
+
+   - 重启grafana: sudo systemctl restart grafana-server
+   - 完成以上配置后，**重启 Grafana 服务**，它会自动加载新的配置和仪表盘。
+   - 或者，Grafana 也会在运行期间定期检查该目录的变化（默认每10秒一次），并自动更新仪表盘。
+
+3. **验证**
+   登录 Grafana，在仪表盘列表中应该就能看到新导入的 Linux 监控仪表盘了。
+
+
+
+
+
+![image-20260808152643662](./assets/image-20260808152643662.png)
+
+![image-20260808161907854](./assets/image-20260808161907854-1786177150460-2.png)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
