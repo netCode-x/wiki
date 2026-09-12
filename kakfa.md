@@ -355,7 +355,7 @@ rocketmq.start.sh
 
 # ============================================
 # RocketMQ + Prometheus + Grafana + Loki + Alloy
-# 一键部署脚本（日志路径对齐版）
+# 一键部署脚本（智能清理 + 健康检查 + 失败重试）
 # ============================================
 
 set -e
@@ -363,14 +363,146 @@ set -e
 PROJECT_DIR="/root/rocketmq-docker"
 HOST_IP="192.168.100.110"
 APP_PORT="4567"
-APP_LOG_DIR="/root/deploy/rocketmq/logs"   # 与应用部署脚本一致
+APP_LOG_DIR="/root/deploy/rocketmq/logs"
 
-mkdir -p ${PROJECT_DIR}
-cd ${PROJECT_DIR}
+# 是否强制全量重建（1=全部清理后重建，0=智能增量部署）
+FORCE_RECREATE="${FORCE_RECREATE:-0}"
+
+# ============================================
+# 容器 / 镜像清单
+# ============================================
+CONTAINERS=(
+  rmq-namesrv1
+  rmq-namesrv2
+  rmq-broker-master
+  rmq-broker-slave
+  rmq-dashboard
+  rmq-exporter
+  rmq-prometheus
+  rmq-grafana
+  rmq-loki
+  rmq-alloy
+)
+
+IMAGES=(
+  apache/rocketmq:4.9.7
+  styletang/rocketmq-console-ng:latest
+  apache/rocketmq-exporter:latest
+  prom/prometheus:latest
+  grafana/grafana:latest
+  grafana/loki:latest
+  grafana/alloy:latest
+)
+
+# ============================================
+# 工具函数
+# ============================================
+# 获取容器状态（不存在返回 not_found，其它返回 docker 的 State：running/exited/restarting/created/paused）
+get_container_state() {
+    local name="$1"
+    local state
+    state=$(docker inspect -f '{{.State.Status}}' "${name}" 2>/dev/null || echo "not_found")
+    echo "${state}"
+}
+
+# 判断容器是否为「健康运行中」（状态 running 且未处于 Restarting）
+is_container_running() {
+    local name="$1"
+    local state
+    state=$(get_container_state "${name}")
+    [ "${state}" = "running" ]
+}
+
+# 判断容器是否为「异常状态」（存在但非 running）
+is_container_unhealthy() {
+    local name="$1"
+    local state
+    state=$(get_container_state "${name}")
+    [ "${state}" != "not_found" ] && [ "${state}" != "running" ]
+}
+
+# ============================================
+# 0. 智能环境清理
+# ============================================
+echo "=========================================="
+echo "步骤 0: 智能检查容器状态并清理"
+echo "=========================================="
+
+RUNNING_CONTAINERS=()
+UNHEALTHY_CONTAINERS=()
+MISSING_CONTAINERS=()
+
+for cname in "${CONTAINERS[@]}"; do
+    state=$(get_container_state "${cname}")
+    case "${state}" in
+        running)
+            echo ">>> [${cname}] 状态: running  → 已运行，保留（跳过清理）"
+            RUNNING_CONTAINERS+=("${cname}")
+            ;;
+        not_found)
+            echo ">>> [${cname}] 状态: 不存在   → 待创建"
+            MISSING_CONTAINERS+=("${cname}")
+            ;;
+        *)
+            echo ">>> [${cname}] 状态: ${state}  → 异常，准备重建"
+            UNHEALTHY_CONTAINERS+=("${cname}")
+            ;;
+    esac
+done
+
+echo ""
+
+# 若开启强制重建，则把运行中的也视作异常
+if [ "${FORCE_RECREATE}" = "1" ]; then
+    echo "⚠️  FORCE_RECREATE=1，所有容器将被清理重建。"
+    UNHEALTHY_CONTAINERS=("${CONTAINERS[@]}")
+    RUNNING_CONTAINERS=()
+fi
+
+# ---------- 停止并删除「异常」容器 ----------
+if [ ${#UNHEALTHY_CONTAINERS[@]} -gt 0 ]; then
+    echo "---- 清理异常/需重建容器 ----"
+    for cname in "${UNHEALTHY_CONTAINERS[@]}"; do
+        echo ">>> 停止并删除容器 [${cname}] ..."
+        docker stop "${cname}" >/dev/null 2>&1 || true
+        docker rm -f "${cname}" >/dev/null 2>&1 || true
+        echo "    [${cname}] 已清理。"
+    done
+else
+    echo "---- 没有需要清理的异常容器 ----"
+fi
+
+echo ""
+
+# ---------- 删除「未被任何容器使用」的镜像 ----------
+echo "---- 检查镜像占用情况 ----"
+for img in "${IMAGES[@]}"; do
+    if docker images --format '{{.Repository}}:{{.Tag}}' | grep -qx "${img}"; then
+        # 检查是否有容器（含已停止）在使用该镜像
+        in_use=$(docker ps -a --filter "ancestor=${img}" --format '{{.Names}}' | head -n1)
+        if [ -n "${in_use}" ]; then
+            echo ">>> 镜像 [${img}] 仍被容器 [${in_use}] 使用，保留。"
+        else
+            echo ">>> 镜像 [${img}] 无容器使用，删除..."
+            docker rmi -f "${img}" >/dev/null 2>&1 || true
+        fi
+    else
+        echo ">>> 镜像 [${img}] 不存在，跳过。"
+    fi
+done
+
+echo ">>> 清理悬空镜像（dangling）..."
+docker image prune -f >/dev/null 2>&1 || true
+
+echo "环境检查/清理完成。"
+echo ""
 
 # ============================================
 # 1. 创建目录
 # ============================================
+mkdir -p ${PROJECT_DIR}
+cd ${PROJECT_DIR}
+
 mkdir -p conf
 mkdir -p data/broker-master/{logs,store}
 mkdir -p data/broker-slave/{logs,store}
@@ -378,24 +510,15 @@ mkdir -p data/prometheus
 mkdir -p data/grafana
 mkdir -p data/loki
 mkdir -p logs/rocketmq
-mkdir -p ${APP_LOG_DIR}     # 应用日志目录（和 Alloy 挂载对齐）
+mkdir -p ${APP_LOG_DIR}
 
 # ============================================
 # 2. 设置目录权限
 # ============================================
-# RocketMQ: UID:GID = 3000:3000
 chown -R 3000:3000 data/broker-master data/broker-slave 2>/dev/null || true
-
-# Prometheus: UID:GID = 65534:65534 (nobody)
 chown -R 65534:65534 data/prometheus 2>/dev/null || true
-
-# Grafana: UID:GID = 472:472
 chown -R 472:472 data/grafana 2>/dev/null || true
-
-# Loki: UID:GID = 10001:10001
 chown -R 10001:10001 data/loki 2>/dev/null || true
-
-# Alloy 读取日志目录（只读挂载，放宽权限即可）
 chmod -R 755 logs 2>/dev/null || true
 chmod -R 755 ${APP_LOG_DIR} 2>/dev/null || true
 
@@ -453,7 +576,7 @@ scrape_configs:
     scrape_interval: 15s
     metrics_path: '/metrics'
     static_configs:
-      - targets: ['rmq-exporter:5557']
+      - targets: ['192.168.100.110:5557']
         labels:
           component: 'rocketmq'
           cluster: 'production'
@@ -560,7 +683,7 @@ EOF
 # ============================================
 # 8. 生成 docker-compose.yml
 # ============================================
-tee ${PROJECT_DIR}/docker-compose.yml << 'EOF'
+tee ${PROJECT_DIR}/docker-compose.yml << EOF
 version: '3.8'
 
 networks:
@@ -569,7 +692,6 @@ networks:
 
 services:
 
-  # ====== NameServer 1 ======
   rmq-namesrv1:
     image: apache/rocketmq:4.9.7
     container_name: rmq-namesrv1
@@ -583,7 +705,6 @@ services:
     command: sh mqnamesrv
     restart: always
 
-  # ====== NameServer 2 ======
   rmq-namesrv2:
     image: apache/rocketmq:4.9.7
     container_name: rmq-namesrv2
@@ -597,7 +718,6 @@ services:
     command: sh mqnamesrv
     restart: always
 
-  # ====== Broker Master ======
   rmq-broker-master:
     image: apache/rocketmq:4.9.7
     container_name: rmq-broker-master
@@ -622,7 +742,6 @@ services:
       - rmq-namesrv2
     restart: always
 
-  # ====== Broker Slave ======
   rmq-broker-slave:
     image: apache/rocketmq:4.9.7
     container_name: rmq-broker-slave
@@ -648,7 +767,6 @@ services:
       - rmq-namesrv2
     restart: always
 
-  # ====== RocketMQ 控制台 ======
   rmq-dashboard:
     image: styletang/rocketmq-console-ng:latest
     container_name: rmq-dashboard
@@ -664,7 +782,6 @@ services:
       - rmq-namesrv2
     restart: always
 
-  # ====== RocketMQ Exporter ======
   rmq-exporter:
     image: apache/rocketmq-exporter:latest
     container_name: rmq-exporter
@@ -682,7 +799,6 @@ services:
       - rmq-namesrv2
     restart: always
 
-  # ====== Prometheus ======
   rmq-prometheus:
     image: prom/prometheus:latest
     container_name: rmq-prometheus
@@ -700,7 +816,6 @@ services:
       - '--web.enable-lifecycle'
     restart: always
 
-  # ====== Grafana ======
   rmq-grafana:
     image: grafana/grafana:latest
     container_name: rmq-grafana
@@ -719,7 +834,6 @@ services:
       - rmq-loki
     restart: always
 
-  # ====== Loki ======
   rmq-loki:
     image: grafana/loki:latest
     container_name: rmq-loki
@@ -733,7 +847,6 @@ services:
     command: -config.file=/etc/loki/local-config.yaml
     restart: always
 
-  # ====== Alloy ======
   rmq-alloy:
     image: grafana/alloy:latest
     container_name: rmq-alloy
@@ -743,7 +856,7 @@ services:
       - rocketmq-net
     volumes:
       - ./conf/config.alloy:/etc/alloy/config.alloy:ro
-      - /root/rocketmq-docker/logs/myapp:/var/log/myapp:ro        # 和应用脚本一致
+      - ${APP_LOG_DIR}:/var/log/myapp:ro
       - ./logs/rocketmq:/var/log/rocketmq:ro
     command:
       - run
@@ -803,8 +916,15 @@ fi
 echo ""
 echo "使用命令: ${COMPOSE}"
 
+# ============================================
+# 10.1 写入 .env
+# ============================================
+echo "APP_LOG_DIR=${APP_LOG_DIR}" > ${PROJECT_DIR}/.env
+echo "已写入 .env: APP_LOG_DIR=${APP_LOG_DIR}"
+
 echo ""
 echo "校验 docker-compose.yml 语法..."
+export APP_LOG_DIR
 ${COMPOSE} config >/dev/null
 if [ $? -ne 0 ]; then
     echo "错误: docker-compose.yml 语法有问题，请检查。"
@@ -815,19 +935,118 @@ echo "语法检查通过。"
 # ============================================
 # 11. 启动所有服务
 # ============================================
-${COMPOSE} up -d
+echo ""
+echo "=========================================="
+echo "步骤 11: 启动/更新服务"
+echo "=========================================="
 
-echo "等待服务启动..."
+# 已运行的容器不需要 down/up，compose up -d 会自动跳过未变更的服务
+${COMPOSE} up -d --remove-orphans
+
+echo "等待服务启动（30s）..."
 sleep 30
 
 ${COMPOSE} ps
 
+# ============================================
+# 12. 健康检查 + 失败重试
+# ============================================
+echo ""
+echo "=========================================="
+echo "步骤 12: 容器健康检查与失败重试"
+echo "=========================================="
+
+check_and_restart() {
+    local cname="$1"
+    local state
+    state=$(get_container_state "${cname}")
+    if [ "${state}" = "running" ]; then
+        echo "✅ [${cname}] running"
+        return 0
+    else
+        echo "⚠️  [${cname}] 状态异常: ${state}"
+        return 1
+    fi
+}
+
+# 第一轮检查
+FAILED_CONTAINERS=()
+for cname in "${CONTAINERS[@]}"; do
+    if ! check_and_restart "${cname}"; then
+        FAILED_CONTAINERS+=("${cname}")
+    fi
+done
+
+# 对异常容器进行重试
+if [ ${#FAILED_CONTAINERS[@]} -gt 0 ]; then
+    echo ""
+    echo "---- 尝试重启异常容器: ${FAILED_CONTAINERS[*]} ----"
+    for cname in "${FAILED_CONTAINERS[@]}"; do
+        state=$(get_container_state "${cname}")
+        if [ "${state}" = "not_found" ]; then
+            echo ">>> [${cname}] 容器不存在，重建..."
+            ${COMPOSE} up -d --no-deps "${cname}" || true
+        else
+            echo ">>> [${cname}] 尝试 docker restart..."
+            docker restart "${cname}" || true
+        fi
+    done
+
+    echo "等待 20s 后二次检查..."
+    sleep 20
+
+    STILL_FAILED=()
+    for cname in "${FAILED_CONTAINERS[@]}"; do
+        if ! check_and_restart "${cname}"; then
+            STILL_FAILED+=("${cname}")
+        fi
+    done
+
+    if [ ${#STILL_FAILED[@]} -gt 0 ]; then
+        echo ""
+        echo "⚠️  以下容器重启后仍未恢复: ${STILL_FAILED[*]}"
+        echo "---- 尝试强制重建这些容器 ----"
+        for cname in "${STILL_FAILED[@]}"; do
+            echo ">>> 强制重建 [${cname}] ..."
+            docker rm -f "${cname}" >/dev/null 2>&1 || true
+            ${COMPOSE} up -d --no-deps --force-recreate "${cname}" || true
+        done
+        echo "等待 20s 后最终检查..."
+        sleep 20
+
+        FINAL_FAILED=()
+        for cname in "${STILL_FAILED[@]}"; do
+            if ! check_and_restart "${cname}"; then
+                FINAL_FAILED+=("${cname}")
+            fi
+        done
+
+        if [ ${#FINAL_FAILED[@]} -gt 0 ]; then
+            echo ""
+            echo "❌ 以下容器最终仍未启动成功: ${FINAL_FAILED[*]}"
+            echo "请手动查看日志："
+            for cname in "${FINAL_FAILED[@]}"; do
+                echo "  docker logs ${cname} --tail 100"
+            done
+        else
+            echo "✅ 所有异常容器已恢复。"
+        fi
+    else
+        echo "✅ 所有异常容器已通过 restart 恢复。"
+    fi
+else
+    echo "✅ 所有容器首次检查均正常。"
+fi
+
+# ============================================
+# 13. 集群状态
+# ============================================
 echo ""
 echo "查看集群状态"
 docker exec rmq-namesrv1 sh -c "sh mqadmin clusterList -n localhost:9876" || true
 
 # ============================================
-# 12. 验证 Loki 是否就绪
+# 14. 验证 Loki
 # ============================================
 echo ""
 echo "验证 Loki 状态..."
@@ -839,7 +1058,7 @@ else
 fi
 
 # ============================================
-# 13. 验证 Alloy 是否能看到应用日志
+# 15. 验证 Alloy
 # ============================================
 echo ""
 echo "验证 Alloy 是否能读取应用日志目录..."
@@ -872,6 +1091,9 @@ echo "  发送测试消息: docker exec rmq-broker-master sh -c 'sh mqadmin send
 echo "  查看 Alloy:   docker logs rmq-alloy --tail 50"
 echo "  查看 Loki:    docker logs rmq-loki --tail 50"
 echo "  查看应用日志: ls -lh ${APP_LOG_DIR}/"
+echo ""
+echo "💡 如需强制全量重建，请执行："
+echo "  FORCE_RECREATE=1 bash $0"
 echo ""
 ```
 
