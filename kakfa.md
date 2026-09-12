@@ -355,7 +355,7 @@ rocketmq.start.sh
 
 # ============================================
 # RocketMQ + Prometheus + Grafana + Loki + Alloy
-# 一键部署脚本（智能清理 + 健康检查 + 失败重试）
+# 一键部署脚本（健康检查 + 失败重试）
 # ============================================
 
 set -e
@@ -364,9 +364,6 @@ PROJECT_DIR="/root/rocketmq-docker"
 HOST_IP="192.168.100.110"
 APP_PORT="4567"
 APP_LOG_DIR="/root/rocketmq-docker/logs/myapp/"
-
-# 是否强制全量重建（1=全部清理后重建，0=智能增量部署）
-FORCE_RECREATE="${FORCE_RECREATE:-0}"
 
 # ============================================
 # 容器 / 镜像清单
@@ -404,98 +401,6 @@ get_container_state() {
     state=$(docker inspect -f '{{.State.Status}}' "${name}" 2>/dev/null || echo "not_found")
     echo "${state}"
 }
-
-# 判断容器是否为「健康运行中」（状态 running 且未处于 Restarting）
-is_container_running() {
-    local name="$1"
-    local state
-    state=$(get_container_state "${name}")
-    [ "${state}" = "running" ]
-}
-
-# 判断容器是否为「异常状态」（存在但非 running）
-is_container_unhealthy() {
-    local name="$1"
-    local state
-    state=$(get_container_state "${name}")
-    [ "${state}" != "not_found" ] && [ "${state}" != "running" ]
-}
-
-# ============================================
-# 0. 智能环境清理
-# ============================================
-echo "=========================================="
-echo "步骤 0: 智能检查容器状态并清理"
-echo "=========================================="
-
-RUNNING_CONTAINERS=()
-UNHEALTHY_CONTAINERS=()
-MISSING_CONTAINERS=()
-
-for cname in "${CONTAINERS[@]}"; do
-    state=$(get_container_state "${cname}")
-    case "${state}" in
-        running)
-            echo ">>> [${cname}] 状态: running  → 已运行，保留（跳过清理）"
-            RUNNING_CONTAINERS+=("${cname}")
-            ;;
-        not_found)
-            echo ">>> [${cname}] 状态: 不存在   → 待创建"
-            MISSING_CONTAINERS+=("${cname}")
-            ;;
-        *)
-            echo ">>> [${cname}] 状态: ${state}  → 异常，准备重建"
-            UNHEALTHY_CONTAINERS+=("${cname}")
-            ;;
-    esac
-done
-
-echo ""
-
-# 若开启强制重建，则把运行中的也视作异常
-if [ "${FORCE_RECREATE}" = "1" ]; then
-    echo "⚠️  FORCE_RECREATE=1，所有容器将被清理重建。"
-    UNHEALTHY_CONTAINERS=("${CONTAINERS[@]}")
-    RUNNING_CONTAINERS=()
-fi
-
-# ---------- 停止并删除「异常」容器 ----------
-if [ ${#UNHEALTHY_CONTAINERS[@]} -gt 0 ]; then
-    echo "---- 清理异常/需重建容器 ----"
-    for cname in "${UNHEALTHY_CONTAINERS[@]}"; do
-        echo ">>> 停止并删除容器 [${cname}] ..."
-        docker stop "${cname}" >/dev/null 2>&1 || true
-        docker rm -f "${cname}" >/dev/null 2>&1 || true
-        echo "    [${cname}] 已清理。"
-    done
-else
-    echo "---- 没有需要清理的异常容器 ----"
-fi
-
-echo ""
-
-# ---------- 删除「未被任何容器使用」的镜像 ----------
-echo "---- 检查镜像占用情况 ----"
-for img in "${IMAGES[@]}"; do
-    if docker images --format '{{.Repository}}:{{.Tag}}' | grep -qx "${img}"; then
-        # 检查是否有容器（含已停止）在使用该镜像
-        in_use=$(docker ps -a --filter "ancestor=${img}" --format '{{.Names}}' | head -n1)
-        if [ -n "${in_use}" ]; then
-            echo ">>> 镜像 [${img}] 仍被容器 [${in_use}] 使用，保留。"
-        else
-            echo ">>> 镜像 [${img}] 无容器使用，删除..."
-            docker rmi -f "${img}" >/dev/null 2>&1 || true
-        fi
-    else
-        echo ">>> 镜像 [${img}] 不存在，跳过。"
-    fi
-done
-
-echo ">>> 清理悬空镜像（dangling）..."
-docker image prune -f >/dev/null 2>&1 || true
-
-echo "环境检查/清理完成。"
-echo ""
 
 # ============================================
 # 1. 创建目录
@@ -940,7 +845,6 @@ echo "=========================================="
 echo "步骤 11: 启动/更新服务"
 echo "=========================================="
 
-# 已运行的容器不需要 down/up，compose up -d 会自动跳过未变更的服务
 ${COMPOSE} up -d --remove-orphans
 
 echo "等待服务启动（30s）..."
@@ -1092,9 +996,6 @@ echo "  查看 Alloy:   docker logs rmq-alloy --tail 50"
 echo "  查看 Loki:    docker logs rmq-loki --tail 50"
 echo "  查看应用日志: ls -lh ${APP_LOG_DIR}/"
 echo ""
-echo "💡 如需强制全量重建，请执行："
-echo "  FORCE_RECREATE=1 bash $0"
-echo ""
 ```
 
 
@@ -1122,6 +1023,14 @@ echo ""
 | & 在重定向中      | 引用文件描述符 | **`&` 告诉 Shell："后面跟的是文件描述符编号，不是文件名"**   |
 | & 在命令末尾      | 后台运行       | **让命令在后台运行**，Shell 不会等待它执行完，立即返回提示符让你继续输入其他命令 |
 | && 作为逻辑运算符 | 并且的意思     | **只有当 `command1` 执行成功（退出码为 0）时，才执行 `command2`** |
+
+常见保留退出码
+
+| 退出码 | 含义               | 典型场景                         |
+| ------ | ------------------ | -------------------------------- |
+| **0**  | 命令成功执行       | **`true`、`echo hello`**         |
+| **1**  | 通用错误           | 除零错误、`grep` 未匹配到内容    |
+| **2**  | 命令或参数使用不当 | Shell 内建命令误用、选项拼写错误 |
 
 
 
