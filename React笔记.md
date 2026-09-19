@@ -612,98 +612,64 @@ DNS1=8.8.8.8 #网卡DNS地址
 
 ## 更新yum 源
 
-**1. 备份原有配置**
+```shell
+#!/bin/bash
 
-bash
+set -euo pipefail
 
-```
-sudo cp -r /etc/yum.repos.d /etc/yum.repos.d.backup
-```
+# ========== 1. 备份原有 yum 源 ==========
+echo "配置原有 yum 源"
 
+if [ -d /etc/yum.repos.d ]; then
+    # 避免重复嵌套
+    sudo rm -rf /etc/yum.repos.d.backup
+    sudo cp -r /etc/yum.repos.d /etc/yum.repos.d.backup
+    echo "已备份到 /etc/yum.repos.d.backup"
+fi
 
+# ========== 2. 替换 Rocky Linux 官方源为阿里云 ==========
+echo "替换 Rocky Linux 官方源为阿里云镜像"
 
-**2. 替换所有 Rocky Linux 官方源为阿里云镜像**
-
-bash
-
-```
 sudo sed -e 's|^mirrorlist=|#mirrorlist=|g' \
          -e 's|^#baseurl=http://dl.rockylinux.org/$contentdir|baseurl=https://mirrors.aliyun.com/rockylinux|g' \
          -i.bak \
-         /etc/yum.repos.d/Rocky-*.repo
- 
-sudo dnf clean all && sudo dnf makecache
-```
+         /etc/yum.repos.d/[Rr]ocky*.repo
 
-**4. 验证是否生效**
+echo "清理并重建缓存"
+sudo dnf clean all
+sudo dnf makecache
 
-bash
-
-```sh
+# ========== 3. 验证是否生效 ==========
+echo "验证是否生效"
 sudo dnf repolist
+
+# ========== 4. 配置 EPEL 扩展源 ==========
+if [ -f /etc/yum.repos.d/epel.repo ]; then
+    echo "已存在 epel.repo"
+else
+    sudo dnf install -y epel-release
+fi
+
+# 注释 metalink，启用阿里云 baseurl
+sudo sed -i \
+    -e 's|^metalink=|#metalink=|g' \
+    -e 's|^#baseurl=https://download.example/pub/epel|baseurl=https://mirrors.aliyun.com/epel|g' \
+    /etc/yum.repos.d/epel.repo
+
+echo "清理并重建缓存"
+sudo dnf clean all
+sudo dnf makecache
+
+# ========== 5. 安装 32 位 glibc ==========
+sudo dnf -y install glibc.i686
+
+# ========== 6. 关闭 SELinux ==========
+sudo sed -i 's/^SELINUX=enforcing/SELINUX=disabled/' /etc/selinux/config
+# 临时关闭当前会话的 SELinux（可选）
+sudo setenforce 0 || true
+
+echo "全部完成，SELinux 配置需重启后生效"
 ```
-
-
-
-你应该会看到类似输出，所有 `repo-id` 对应的源都已指向阿里云：
-
-text
-
-```sh
-repo id                  repo name
-Rocky-AppStream          Rocky Linux 8 - AppStream
-Rocky-BaseOS             Rocky Linux 8 - BaseOS
-Rocky-Extras             Rocky Linux 8 - Extras
-...
-```
-
-
-
-------
-
-## 配置 EPEL 扩展源
-
-EPEL 提供很多额外的软件包，如果你需要，请执行
-
-```shell
-# 1. 安装 EPEL
-sudo dnf install -y epel-release
-
-# 恢复 EPEL 主仓库
-sudo cp /etc/yum.repos.d/epel.repo.bak /etc/yum.repos.d/epel.repo
-
-# 恢复 EPEL Modular 仓库
-sudo cp /etc/yum.repos.d/epel-modular.repo.bak /etc/yum.repos.d/epel-modular.repo
-
-# 修改 epel.repo，取消注释 baseurl 并替换为阿里云地址
-sudo sed -i 's|^#baseurl=https://download.example/pub/epel|baseurl=https://mirrors.aliyun.com/epel|g' /etc/yum.repos.d/epel.repo
-
-# 确保 metalink 被注释掉
-sudo sed -i 's|^metalink|#metalink|g' /etc/yum.repos.d/epel.repo
-
-# 同样处理 epel-modular.repo
-sudo sed -i 's|^#baseurl=https://download.example/pub/epel|baseurl=https://mirrors.aliyun.com/epel|g' /etc/yum.repos.d/epel-modular.repo
-sudo sed -i 's|^metalink|#metalink|g' /etc/yum.repos.d/epel-modular.repo
-
-# 3. 再次更新缓存
-sudo dnf clean all && sudo dnf makecache
-```
-
-1.  Linux 系统 必须安装：dnf -y install glibc.i686
-
-2.  **配置SELinux**（**为Linux系统提供精细的权限控制，打破了传统 root 用户无所不能的局面**）：  `/etc/selinux/config` 文件，将 `SELINUX=enforcing` 改为 `SELINUX=disabled` 
-
-    ```sh
-    sudo sed -i 's/^SELINUX=enforcing/SELINUX=disabled/' /etc/selinux/config
-    
-    -i	直接修改文件（in-place），不加 -i 只预览不保存
-    
-    s/旧内容/新内容/	替换命令（substitute）
-    
-    ^SELINUX=enforcing	匹配以 SELINUX=enforcing 开头的行（^ 表示行首）
-    
-    SELINUX=disabled	替换成这个内容
-    ```
 
 
 
@@ -857,8 +823,7 @@ sudo dnf install python3 -y
 3. 验证安装 ,安装完成后，检查一下版本，确认是否成功：
 python3 -V
 4. 安装 pip（Python 包管理器）
-   pip 是用来安装 Python 第三方库的工具。虽然安装 Python 时可能会自动装上，但为了确保万无一失，可以单独运行一下：
-
+   
 sudo dnf install python3-pip -y
 
 如果你想用 python 命令
@@ -1021,12 +986,6 @@ docker run -d \
    | :------------------------ | :--------------------------------------------------- | :----------------------------------------------------------- |
    | `git merge v1`            | 合并**本地 `v1` 分支**上的所有提交                   | 如果你在本地 `v1` 上做过额外修改（未推送到远程），就用这个。 |
    | `git merge origin/v1.0.0` | 合并**远程仓库 `origin` 的 `v1.0.0` 分支**的最新快照 | 如果你本地 `v1` 只是纯粹跟踪远程，且没有本地独有提交，用这个效果一样，且更直接。 |
-
-6. 
-
-
-
-
 
 
 
@@ -1697,10 +1656,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->                                                                         
+>                                                                               
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->                                                                         
+>                                                                               
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
@@ -1752,6 +1711,12 @@ xml
 搭建完成后，你的项目就成为了一个 Maven 仓库地址，团队成员只需在 `pom.xml` 中配置依赖即可使用。
 
 如果需要进一步了解 Nexus 的权限管理、LDAP 集成或备份策略，请告诉我！
+
+
+
+
+
+
 
 
 
