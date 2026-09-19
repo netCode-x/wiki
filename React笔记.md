@@ -610,7 +610,7 @@ DNS1=8.8.8.8 #网卡DNS地址
 
 
 
-## 更新yum 源
+## rockyCentos 8 基本配置脚本
 
 ```shell
 #!/bin/bash
@@ -669,6 +669,81 @@ sudo sed -i 's/^SELINUX=enforcing/SELINUX=disabled/' /etc/selinux/config
 sudo setenforce 0 || true
 
 echo "全部完成，SELinux 配置需重启后生效"
+
+#===================== 安装python3 =====================
+
+sudo dnf update -y
+sudo dnf install python3 -y
+sudo dnf install python3-pip -y
+
+echo "验证是否安装成功"
+python3 -V
+
+sudo alternatives --set python /usr/bin/python3
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 ```
 
 
@@ -808,31 +883,6 @@ chronyc sources -v
 ```
 
 
-
-
-
-# 安装Python3
-
-```cmd
-1. 更新系统包索引
-打开终端，先更新一下软件源：
-sudo dnf update -y
-
-2. 安装 Python 3 ,直接使用 dnf 命令安装：
-sudo dnf install python3 -y
-3. 验证安装 ,安装完成后，检查一下版本，确认是否成功：
-python3 -V
-4. 安装 pip（Python 包管理器）
-   
-sudo dnf install python3-pip -y
-
-如果你想用 python 命令
-   方法一：安装 python3 的 alternatives 配置（官方推荐方式）
-    sudo alternatives --set python /usr/bin/python3
-    
-    如果提示 python 未配置过，先运行：
-    sudo alternatives --install /usr/bin/python python /usr/bin/python3 1
-```
 
 
 
@@ -1656,10 +1706,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->                                                                               
+>                                                                                 
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->                                                                               
+>                                                                                 
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
