@@ -1,7 +1,5 @@
 # 安装Docker
 
-
-
 ### 核心安装步骤
 
 下表汇总了从配置仓库到启动验证的完整流程：
@@ -934,8 +932,6 @@ sh: docker exec -it ollama ollama pull deepseek-r1:1.5b
 看到 success 的字样，就说明模型下载完成.和模型聊聊天,下载成功后，可以直接在终端里和它互动，看看效果
 docker exec -it ollama ollama run deepseek-r1:1.5b
 
-看到 >>> 符号后，就可以开始打字提问了。想退出对话时，按 Ctrl + D 就行
-进阶玩法：给它装个图形界面
 
 
 给它装个图形界面
@@ -1706,10 +1702,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->                                                                                 
+>                                                                                       
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->                                                                                 
+>                                                                                       
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
@@ -1774,13 +1770,9 @@ xml
 
 # Node配置和安装
 
-Node提供了运行javaScript环境和平台而npm提供了管理这个平台上使用的代码库（包）的工具
-
 官方人员意识到这一点，将 Npm 安装集成到了 Node，也就是说现在你只需要安装一个 Node，就同时安装了 Npm。
 
-[NPM 介绍](https://dkvirus.gitbooks.io/-npm/content/chapter1.html)    [NPM 版本](https://www.npmjs.com/package/npm?activeTab=versions)   [华为开源镜像库](https://mirrors.huaweicloud.com/home)
-
-## 下载[NVM](https://nvm.uihtm.com/)   或者 [地址1](https://github.com/coreybutler/nvm-windows/releases)
+## 下载[NVM](https://nvm.uihtm.com/)  or  [地址1](https://github.com/coreybutler/nvm-windows/releases)
 
 > 下载nvm包管理器: [点击下载](https://github.com/coreybutler/nvm-windows/releases); 并自定义目录下安装，在nvm 目录下 setting.text 文件加入淘宝镜像：
 
@@ -1788,6 +1780,8 @@ Node提供了运行javaScript环境和平台而npm提供了管理这个平台上
  nvm  node_mirror  https://npmmirror.com/mirrors/node/  
  nvm npm_mirror  https://npmmirror.com/mirrors/npm/ 
 ```
+
+[NPM 介绍](https://dkvirus.gitbooks.io/-npm/content/chapter1.html)    [NPM 版本](https://www.npmjs.com/package/npm?activeTab=versions)   [华为开源镜像库](https://mirrors.huaweicloud.com/home)
 
 ## 设置registry地址
 
@@ -1810,26 +1804,12 @@ Node提供了运行javaScript环境和平台而npm提供了管理这个平台上
 
 ```markdown
 ○ 以管理员方式运行cmd: 
-	§ npm config set prefix "D:\Program Files\nodejs\node_global"
-	§ npm config set cache "D:\Program Files\nodejs\node_cache"
+	§ npm config set prefix "D:\nvm4w\nodejs\node_global"
+	§ npm config set cache "D:\nvm4w\nodejs\node_cache"
   可以使用npm config  get 或者 npm config list   或者 npm config get registry  查看是否设置成功
 ```
 
- - 配置环境变量：和 JavaJDK 一样:
-      新建：NODE_PATH；"输入自己安装的nodejs文件的存储路径
-      		测试： 输入npm install express -g
-
-
-## nvm查看node的版本
-
-- nvm list 命令 - 显示版本列表
-
-```shel
-nvm list // 显示已安装的版本（同 nvm list installed）
-nvm list installed // 显示已安装的版本
-nvm list available // 显示所有可以下载的版本
-
-```
+		测试： 输入npm install express -g
 
 ## nvm 常用指令
 
@@ -1841,9 +1821,8 @@ $ nvm list            // 查看node版本
 $ nvm use 4.6.2       // 将node版本切换到4.6.2版本
 $ nvm root　　　　     // 查看nvm安装路径 
 $ nvm install latest  //下载最新的node版本和与之对应的npm版本
+$ nvm list available // 显示所有可以下载的版本
 ```
-
-
 
 ## pip 
 
@@ -1852,16 +1831,6 @@ $ nvm install latest  //下载最新的node版本和与之对应的npm版本
 ```cmd
 pip config set global.index-url https://pypi.mirrors.ustc.edu.cn/simple/   |   https://mirrors.aliyun.com/pypi/simple/
 ```
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -2511,7 +2480,7 @@ useState 自带了性能优化的机制：
        return total;
    })
    ```
-  
+
   该函数只在第一次初始化的时候执行，之后的操作中不再执行该方法
   
 - 如下所示，实际拿到的数据是 11，视图更新1次 （显示如： ②视图更新渲染）（每执行handle 方法视图渲染两次） 那如何实现累计呢，setXxx 方法中，需要将函数中的prev 进行累计返回即可： setX(prev=>{})

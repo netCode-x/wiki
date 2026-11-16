@@ -541,10 +541,47 @@ EOF
 
 # ============================================
 # 7. 生成 config.alloy
+#    方案：Docker 自动发现（采集所有容器 stdout）
+#         + 文件采集（应用日志、RocketMQ broker 日志）
 # ============================================
 tee ${PROJECT_DIR}/conf/config.alloy << 'EOF'
 // ============================================
-// 采集 Spring Boot 应用日志
+// 方式一：Docker 自动发现，采集所有容器的 stdout 日志
+// ============================================
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_image"]
+    target_label  = "image"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+}
+
+loki.source.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.relabel.containers.output
+  forward_to       = [loki.write.default.receiver]
+  refresh_interval = "5s"
+}
+
+// ============================================
+// 方式二：文件采集
+// 采集 Spring Boot 应用日志文件
 // ============================================
 loki.source.file "myapp" {
   targets = [
@@ -552,27 +589,22 @@ loki.source.file "myapp" {
     {__path__ = "/var/log/myapp/*/*.log"},
   ]
   forward_to = [loki.write.default.receiver]
-
-  file_match {
-    enabled     = true
-    sync_period = "10s"
-  }
 }
 
-// ============================================
-// 采集 RocketMQ Broker 日志
-// ============================================
-loki.source.file "rocketmq" {
+// 采集 RocketMQ Broker Master 日志文件
+loki.source.file "rocketmq_master" {
   targets = [
-    {__path__ = "/var/log/rocketmq/*.log"},
-    {__path__ = "/var/log/rocketmq/*/*.log"},
+    {__path__ = "/var/log/rocketmq-master/rocketmqlogs/*.log"},
   ]
   forward_to = [loki.write.default.receiver]
+}
 
-  file_match {
-    enabled     = true
-    sync_period = "10s"
-  }
+// 采集 RocketMQ Broker Slave 日志文件
+loki.source.file "rocketmq_slave" {
+  targets = [
+    {__path__ = "/var/log/rocketmq-slave/rocketmqlogs/*.log"},
+  ]
+  forward_to = [loki.write.default.receiver]
 }
 
 // ============================================
@@ -640,7 +672,6 @@ services:
       - ./data/broker-master/logs:/home/rocketmq/logs
       - ./data/broker-master/store:/home/rocketmq/store
       - ./conf/broker-master.conf:/home/rocketmq/conf/broker.conf
-      - ./logs/rocketmq:/var/log/rocketmq
     command: sh -c "mkdir -p /home/rocketmq/logs/rocketmqlogs && sh mqbroker -c /home/rocketmq/conf/broker.conf"
     depends_on:
       - rmq-namesrv1
@@ -665,7 +696,6 @@ services:
       - ./data/broker-slave/logs:/home/rocketmq/logs
       - ./data/broker-slave/store:/home/rocketmq/store
       - ./conf/broker-slave.conf:/home/rocketmq/conf/broker.conf
-      - ./logs/rocketmq:/var/log/rocketmq
     command: sh -c "mkdir -p /home/rocketmq/logs/rocketmqlogs && sh mqbroker -c /home/rocketmq/conf/broker.conf"
     depends_on:
       - rmq-namesrv1
@@ -761,8 +791,10 @@ services:
       - rocketmq-net
     volumes:
       - ./conf/config.alloy:/etc/alloy/config.alloy:ro
-      - ${APP_LOG_DIR}:/var/log/myapp:ro
-      - ./logs/rocketmq:/var/log/rocketmq:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - \${APP_LOG_DIR}:/var/log/myapp:ro
+      - ./data/broker-master/logs:/var/log/rocketmq-master:ro
+      - ./data/broker-slave/logs:/var/log/rocketmq-slave:ro
     command:
       - run
       - /etc/alloy/config.alloy
@@ -965,7 +997,16 @@ fi
 # 15. 验证 Alloy
 # ============================================
 echo ""
-echo "验证 Alloy 是否能读取应用日志目录..."
+echo "验证 Alloy 挂载与采集源..."
+
+echo "--- docker.sock ---"
+if docker exec rmq-alloy ls -l /var/run/docker.sock >/dev/null 2>&1; then
+    echo "✅ Alloy 已挂载 docker.sock"
+else
+    echo "⚠️  Alloy 未挂载 docker.sock，Docker 自动发现将失效"
+fi
+
+echo "--- 应用日志目录 /var/log/myapp ---"
 if docker exec rmq-alloy ls /var/log/myapp/ >/dev/null 2>&1; then
     echo "✅ Alloy 可读取 /var/log/myapp"
     docker exec rmq-alloy ls -lh /var/log/myapp/ || true
@@ -973,8 +1014,29 @@ else
     echo "⚠️  Alloy 暂时读不到 /var/log/myapp（可能应用还没开始写日志）"
 fi
 
+echo "--- RocketMQ Master 日志目录 /var/log/rocketmq-master ---"
+if docker exec rmq-alloy ls /var/log/rocketmq-master/rocketmqlogs/ >/dev/null 2>&1; then
+    echo "✅ Alloy 可读取 Master 日志"
+    docker exec rmq-alloy ls -lh /var/log/rocketmq-master/rocketmqlogs/ || true
+else
+    echo "⚠️  Alloy 暂时读不到 Master 日志（可能 Broker 还没开始写日志）"
+fi
 
- docker ps -a --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"
+echo "--- RocketMQ Slave 日志目录 /var/log/rocketmq-slave ---"
+if docker exec rmq-alloy ls /var/log/rocketmq-slave/rocketmqlogs/ >/dev/null 2>&1; then
+    echo "✅ Alloy 可读取 Slave 日志"
+    docker exec rmq-alloy ls -lh /var/log/rocketmq-slave/rocketmqlogs/ || true
+else
+    echo "⚠️  Alloy 暂时读不到 Slave 日志（可能 Broker 还没开始写日志）"
+fi
+
+echo ""
+echo "--- Loki 已采集的标签 ---"
+curl -s http://${HOST_IP}:3100/loki/api/v1/labels || true
+echo ""
+
+
+docker ps -a --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"
 
 echo ""
 echo "=========================================="
@@ -990,6 +1052,11 @@ echo "  Loki:            http://${HOST_IP}:3100"
 echo ""
 echo "📌 Grafana 添加 Loki 数据源时，URL 填："
 echo "  http://rmq-loki:3100"
+echo ""
+echo "📌 Grafana Explore 常用 LogQL："
+echo '  {container="repo-rocketmq"}'
+echo '  {container=~"rmq-.*"}'
+echo '  {filename=~"/var/log/myapp/.*"}'
 echo ""
 echo "📝 常用命令："
 echo "  查看集群状态: docker exec rmq-namesrv1 sh -c 'sh mqadmin clusterList -n localhost:9876'"
