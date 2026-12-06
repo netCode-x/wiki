@@ -1,5 +1,1844 @@
 
 
+# 安装Docker
+
+### 核心安装步骤
+
+下表汇总了从配置仓库到启动验证的完整流程：
+
+| 步骤               | 操作说明                                                     | 关键命令                                                     |
+| :----------------- | :----------------------------------------------------------- | :----------------------------------------------------------- |
+| **1. 安装依赖**    | 安装 `yum-utils` 等工具包，并**禁用 CentOS 8 默认的容器模块**（`podman`），以避免冲突。 | bash<br/>sudo dnf install -y yum-utils device-mapper-persistent-data lvm2<br/>sudo dnf module disable container-tools -y<br/> |
+| **2. 添加仓库**    | 添加 Docker 官方仓库。为避免网络问题，建议使用**国内镜像源**（如阿里云），速度更快更稳定。 | bash <br/># 推荐使用阿里云镜像源 <br/>sudo yum-config-manager --add-repo https://mirrors.aliyun.com/docker-ce/linux/centos/docker-ce.repo   <br/> |
+| **3. 安装 Docker** | 执行安装命令。由于 CentOS 8 已停止维护，强烈建议加上 **`--nobest`** 参数，让系统自动选择兼容性最佳的可用版本，避免因依赖问题导致安装失败。 | bash <br/>sudo yum install -y docker-ce docker-ce-cli containerd.io --nobest <br/> |
+| **4. 启动与验证**  | 启动 Docker 服务并设置开机自启，最后运行 `hello-world` 容器来验证安装是否成功。 | bash<br/>sudo systemctl enable --now docker<br/>sudo docker run --rm hello-world<br/> |
+
+```shell
+#!/bin/bash
+
+set -euo pipefail
+
+# ============================================================
+# Docker 安装脚本 (CentOS/RHEL 8 系)
+# 版本锁定: docker-ce 20.10.24 / containerd.io 1.6.28
+# ============================================================
+
+# sudo yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+
+echo "1. 清理旧环境"
+# 允许清理失败(例如系统本就没有这些包), 避免 set -e 中断
+dnf remove -y docker \
+              docker-client \
+              docker-client-latest \
+              docker-common \
+              docker-latest \
+              docker-latest-logrotate \
+              docker-logrotate \
+              docker-engine \
+              'podman*' || true
+
+echo "2. 安装仓库管理工具 yum-utils"
+if ! dnf install -y yum-utils; then
+  echo "错误: 安装 yum-utils 失败"
+  exit 1
+fi
+
+echo "3. 添加 Docker CE 阿里云仓库"
+if ! yum-config-manager --add-repo https://mirrors.aliyun.com/docker-ce/linux/centos/docker-ce.repo; then
+  echo "错误: 添加 Docker 仓库失败"
+  exit 1
+fi
+
+echo "4. 安装 Docker 20.10.24"
+if ! dnf -y install docker-ce-3:20.10.24-3.el8 \
+                     docker-ce-cli-1:20.10.24-3.el8 \
+                     containerd.io-1.6.28-3.1.el8 \
+                     --nobest; then
+  echo "错误: 安装 Docker 失败"
+  exit 1
+fi
+
+echo "5. 启动并设置 Docker 开机自启"
+systemctl start docker
+systemctl enable docker
+docker --version
+
+echo "6. 写入 Docker 配置文件 /etc/docker/daemon.json"
+# 说明: registry-mirrors 请根据实际网络环境替换为可用的加速地址
+#       公共免费源稳定性无保障, 生产建议使用云厂商内网地址或自建 Harbor
+tee /etc/docker/daemon.json <<-'EOF'
+{
+  "live-restore": true,
+  "registry-mirrors": [
+    "https://docker.m.daocloud.io",
+        "https://dockerproxy.com",
+        "https://docker.nju.edu.cn",
+        "https://docker.xuanyuan.me",
+        "https://docker.1ms.run",
+        "https://docker.m.daocloud.io",
+        "https://hub-mirror.c.163.com",
+        "https://docker.mirrors.ustc.edu.cn"
+  ],
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "10m",
+    "max-file": "3"
+  }
+}
+EOF
+
+echo "7. 重载配置并重启 Docker"
+systemctl daemon-reload
+systemctl restart docker
+
+echo "8. 验证配置"
+docker info | grep -A 5 "Registry Mirrors" || true
+
+echo "9. 端到端拉取验证"
+if docker pull hello-world; then
+  echo "Docker 安装与镜像拉取验证通过"
+else
+  echo "警告: hello-world 拉取失败, 请检查镜像加速地址或网络"
+  exit 1
+fi
+
+# 安装docker-compose
+echo "这是 Docker 官方推荐的方式，安装和后续升级都非常方便。继续执行以下命令安装 Docker Compose 插件"
+sudo dnf install -y docker-compose-plugin
+
+# 验证
+docker compose version
+
+if curl -L "https://github.com/docker/compose/releases/download/v5.4.0/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose; then
+  sudo chmod +x /usr/local/bin/docker-compose
+fi
+
+
+#我们要做的，就是覆盖掉 systemd 的默认启动命令，让 Docker 完全按 daemon.json 的配置来
+sudo mkdir -p /etc/systemd/system/docker.service.d
+
+sudo tee /etc/systemd/system/docker.service.d/docker.conf << 'EOF'
+[Service]
+ExecStart=  # ExecStart= 这一行是用来清空默认的启动命令。
+ExecStart=/usr/bin/dockerd  #第二行则指定了新的启动命令，不带任何 -H 参数，这样 Docker 就会去读取 daemon.json 里的配置了。
+EOF
+
+# 重载 systemd 并重启 Docker：
+sudo systemctl daemon-reload
+sudo systemctl restart docker
+
+echo "Docker 安装完成"
+```
+
+### 终极方案：使用 RPM 绕过所有依赖检查
+
+#### 步骤 1：下载所有需要的 RPM 包到本地
+
+bash
+
+```
+# 创建临时目录
+mkdir -p /tmp/docker-install
+cd /tmp/docker-install
+
+# 下载 Docker 核心包（如果还没下载）
+sudo dnf download docker-ce-3:20.10.24-3.el8 docker-ce-cli-20.10.24-3.el8 containerd.io --destdir=/tmp/docker-install
+
+# 下载依赖包（从标准仓库获取非模块化版本）
+sudo dnf download container-selinux fuse-overlayfs fuse3 fuse3-libs libslirp slirp4netns --destdir=/tmp/docker-install --nobest
+```
+
+
+
+如果 `dnf download` 也报模块化错误，直接用 `curl` 下载：
+
+bash
+
+```
+cd /tmp/docker-install
+
+# Docker 核心包（从阿里云镜像下载）
+curl -O https://mirrors.aliyun.com/docker-ce/linux/centos/8/x86_64/stable/Packages/docker-ce-20.10.24-3.el8.x86_64.rpm
+curl -O https://mirrors.aliyun.com/docker-ce/linux/centos/8/x86_64/stable/Packages/docker-ce-cli-20.10.24-3.el8.x86_64.rpm
+curl -O https://mirrors.aliyun.com/docker-ce/linux/centos/8/x86_64/stable/Packages/containerd.io-1.6.32-3.1.el8.x86_64.rpm
+
+# 依赖包（从 CentOS Vault 获取非模块化版本）
+curl -O http://mirror.centos.org/centos/8/BaseOS/x86_64/os/Packages/container-selinux-2.205.0-3.el8.noarch.rpm
+curl -O http://mirror.centos.org/centos/8/AppStream/x86_64/os/Packages/fuse-overlayfs-1.9-2.el8.x86_64.rpm
+curl -O http://mirror.centos.org/centos/8/AppStream/x86_64/os/Packages/libslirp-4.4.0-1.el8.x86_64.rpm
+curl -O http://mirror.centos.org/centos/8/AppStream/x86_64/os/Packages/slirp4netns-1.1.8-3.el8.x86_64.rpm
+curl -O http://mirror.centos.org/centos/8/BaseOS/x86_64/os/Packages/fuse3-3.3.0-19.el8.x86_64.rpm
+curl -O http://mirror.centos.org/centos/8/BaseOS/x86_64/os/Packages/fuse3-libs-3.3.0-19.el8.x86_64.rpm
+```
+
+
+
+------
+
+#### 步骤 2：用 RPM 强制安装（忽略依赖）
+
+**重要**：RPM 的 `--nodeps` 参数可以完全绕过依赖检查。
+
+bash
+
+```
+# 先安装依赖包
+sudo rpm -ivh --nodeps container-selinux-*.rpm fuse-overlayfs-*.rpm libslirp-*.rpm slirp4netns-*.rpm fuse3-*.rpm fuse3-libs-*.rpm
+
+# 再安装 Docker 核心包
+sudo rpm -ivh --nodeps containerd.io-*.rpm docker-ce-*.rpm docker-ce-cli-*.rpm
+```
+
+
+
+------
+
+#### 步骤 3：修复依赖关系
+
+强制安装后，DNF 可能会认为系统依赖关系损坏。我们需要手动标记这些包为"已安装"：
+
+bash
+
+```
+# 让 DNF 重新建立 RPM 数据库的依赖关系
+sudo dnf reinstall --nodeps container-selinux fuse-overlayfs libslirp slirp4netns fuse3 fuse3-libs
+```
+
+
+
+------
+
+#### 步骤 4：启动 Docker 并验证
+
+bash
+
+```
+# 启动 Docker
+sudo systemctl start docker
+sudo systemctl enable docker
+
+# 验证
+sudo docker --version
+sudo docker run hello-world
+```
+
+
+
+开启数据包转发，否则无法远程访问处于启动状态的docker容器 
+	          vim /usr/lib/sysctl.d/50-default.conf  或者    /etc/sysctl.conf 文件：
+	          默认值为0，表示禁止数据包转发，1 表示允许   net.ipv4.ip_forward =1，
+
+之后重启 systemctl restart network 后 ，验证 ： sysctl net.ipv4.ip_forward 
+
+```tsx
+net.ipv4.ip_forward = 1
+net.ipv6.conf.all.forwarding = 1
+```
+
+
+
+
+
+
+
+### 远程管理docker
+
+> 直接暴露Docker的2375端口存在严重风险，因为任何能连接到该端口的人，都能以`root`权限操控你的整个主机。因此，**强烈建议**不要在生产环境或公网中这样操作。下文会介绍相对安全的方法
+
+#### 方案一：为Docker配置安全的TLS连接（推荐）
+
+这是最安全可靠的方式，通过TLS（传输层安全协议）证书对通信进行加密和身份验证。配置完成后，默认端口是**2376**
+
+**第一步：在Linux服务器上生成证书并修改配置**: 在Linux服务器上用OpenSSL生成证书
+
+```cmd
+#!/bin/bash
+#1.1 创建证书存放目录
+mkdir -p /etc/docker/certs
+cd /etc/docker/certs
+
+#1.2 生成 CA（证书颁发机构）私钥和证书
+openssl genrsa -aes256 -out ca-key.pem 4096
+     1.Enter pass phrase for ca-key.pem:   ← 在这里输入密码（不显示）
+     2.Verifying - Enter pass phrase for ca-key.pem:  ← 再次输入确认
+     如果你想让后续操作更自动化（不需要每次输入密码），可以去掉 -aes256 参数
+# 生成CA证书（有效期10年）
+openssl req -new -x509 -days 3650 -key ca-key.pem -sha256 -out ca.pem
+     1. 依次按回车即可
+     
+执行第二条命令时，系统会提示你输入证书信息。其中"Common Name"可以填你的服务器IP或域名，其他字段可选填
+
+#1.3 生成服务器私钥和证书签名请求
+# 生成服务器私钥
+openssl genrsa -out server-key.pem 4096
+
+# 生成证书签名请求（CSR）
+openssl req -subj "/CN=192.168.100.110" -sha256 -new -key server-key.pem -out server.csr
+   重要：将 <你的服务器IP> 替换为你的实际IP地址。如果使用域名，这里填写域名。
+
+#1.4 配置服务器证书的扩展属性
+    创建一个extfile文件，指定服务器允许连接的IP地址：
+# 将下面的IP替换为你的服务器IP
+#echo subjectAltName = DNS:<你的域名>,IP:<你的服务器IP>,IP:127.0.0.1 >> extfile.cnf
+#echo extendedKeyUsage = serverAuth >> extfile.cnf
+
+如果只有IP没有域名，可以省略DNS部分：
+echo subjectAltName = IP:<192.168.100.110>,IP:127.0.0.1 >> extfile.cnf
+
+
+#1.5 生成服务器证书 输入密码
+
+openssl x509 -req -days 3650 -sha256 -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out server-cert.pem -extfile extfile.cnf
+
+#1.6 生成客户端私钥和证书
+
+# 生成客户端私钥
+openssl genrsa -out key.pem 4096
+
+# 生成客户端证书签名请求 （执行执行）
+openssl req -subj '/CN=client' -new -key key.pem -out client.csr
+
+# 配置客户端证书扩展属性
+echo extendedKeyUsage = clientAuth >> extfile-client.cnf
+
+# 生成客户端证书
+openssl x509 -req -days 3650 -sha256 -in client.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out cert.pem -extfile extfile-client.cnf
+
+1.7 设置正确的文件权限并清理临时文件
+
+# 设置正确权限（只有root可读写）
+chmod 0400 ca-key.pem server-key.pem key.pem
+chmod 0444 ca.pem server-cert.pem cert.pem
+
+# 删除临时文件
+rm -f server.csr client.csr extfile.cnf extfile-client.cnf
+# 此时你应有以下5个文件：ca.pem、ca-key.pem、server-cert.pem、server-key.pem、cert.pem、key.pem
+```
+
+````sh
+#!/bin/bash
+
+# =============================================
+# Docker TLS 证书自动生成脚本
+# 使用方法: ./generate-docker-certs.sh <服务器IP或域名>
+# 示例: ./generate-docker-certs.sh 192.168.100.110
+# =============================================
+
+set -e  # 遇到错误立即退出
+
+# 颜色输出
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
+
+# 检查参数
+if [ -z "$1" ]; then
+    echo -e "${RED}错误: 请提供服务器IP或域名${NC}"
+    echo "用法: $0 <服务器IP或域名>"
+    echo "示例: $0 192.168.100.110"
+    exit 1
+fi
+
+SERVER_ADDR=$1
+CERT_DIR="/etc/docker/certs"
+
+echo -e "${GREEN}开始生成 Docker TLS 证书...${NC}"
+echo -e "${YELLOW}服务器地址: $SERVER_ADDR${NC}"
+echo -e "${YELLOW}证书目录: $CERT_DIR${NC}"
+echo ""
+
+# =============================================
+# 1.1 创建证书存放目录
+# =============================================
+echo -e "${GREEN}[1/7] 创建证书存放目录...${NC}"
+mkdir -p $CERT_DIR
+cd $CERT_DIR
+echo -e "${GREEN}✓ 目录创建完成${NC}"
+echo ""
+
+# =============================================
+# 1.2 生成 CA（证书颁发机构）私钥和证书
+# =============================================
+echo -e "${GREEN}[2/7] 生成 CA 私钥和证书...${NC}"
+
+# 检查 CA 证书是否已存在，如果存在则询问是否覆盖
+if [ -f "ca-key.pem" ] || [ -f "ca.pem" ]; then
+    echo -e "${YELLOW}警告: CA 证书文件已存在${NC}"
+    read -p "是否覆盖现有证书？(y/n): " -n 1 -r
+    echo
+    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+        echo -e "${RED}已取消操作${NC}"
+        exit 1
+    fi
+fi
+
+echo "生成 CA 私钥 (ca-key.pem)..."
+# 如果需要自动化（无交互），可以移除 -aes256 参数，但会降低安全性
+# 这里保留 -aes256，但会提示输入密码
+openssl genrsa -aes256 -out ca-key.pem 4096
+
+echo ""
+echo "生成 CA 证书 (ca.pem)，有效期10年..."
+# -batch 参数可以非交互式生成，但为了填写 Common Name，我们不加 -batch
+# 如果希望完全自动化，可以使用 -subj 参数
+openssl req -new -x509 -days 3650 -key ca-key.pem -sha256 -out ca.pem
+
+echo -e "${GREEN}✓ CA 证书生成完成${NC}"
+echo ""
+
+# =============================================
+# 1.3 生成服务器私钥和证书签名请求
+# =============================================
+echo -e "${GREEN}[3/7] 生成服务器私钥和证书签名请求...${NC}"
+
+# 生成服务器私钥
+echo "生成服务器私钥 (server-key.pem)..."
+openssl genrsa -out server-key.pem 4096
+
+# 生成证书签名请求（CSR）
+echo "生成证书签名请求 (server.csr)..."
+openssl req -subj "/CN=$SERVER_ADDR" -sha256 -new -key server-key.pem -out server.csr
+
+echo -e "${GREEN}✓ 服务器证书请求生成完成${NC}"
+echo ""
+
+# =============================================
+# 1.4 配置服务器证书的扩展属性
+# =============================================
+echo -e "${GREEN}[4/7] 配置服务器证书扩展属性...${NC}"
+
+# 创建 extfile 配置文件
+cat > extfile.cnf << EOF
+subjectAltName = IP:$SERVER_ADDR,IP:127.0.0.1
+extendedKeyUsage = serverAuth
+EOF
+
+# 如果输入的是域名，可以添加 DNS 支持
+# 判断是否包含字母（简单判断是否为域名）
+if [[ $SERVER_ADDR =~ [a-zA-Z] ]]; then
+    echo "检测到域名格式，添加 DNS 支持..."
+    # 备份原配置，替换为包含 DNS 的配置
+    sed -i 's/subjectAltName = IP:'"$SERVER_ADDR"',IP:127.0.0.1/subjectAltName = DNS:'"$SERVER_ADDR"',IP:'"$SERVER_ADDR"',IP:127.0.0.1/' extfile.cnf
+fi
+
+echo "扩展配置内容:"
+cat extfile.cnf
+echo -e "${GREEN}✓ 扩展配置创建完成${NC}"
+echo ""
+
+# =============================================
+# 1.5 生成服务器证书
+# =============================================
+echo -e "${GREEN}[5/7] 生成服务器证书...${NC}"
+echo -e "${YELLOW}注意: 需要输入 CA 私钥密码 (刚才设置的密码)${NC}"
+
+openssl x509 -req -days 3650 -sha256 -in server.csr \
+    -CA ca.pem -CAkey ca-key.pem -CAcreateserial \
+    -out server-cert.pem -extfile extfile.cnf
+
+echo -e "${GREEN}✓ 服务器证书生成完成${NC}"
+echo ""
+
+# =============================================
+# 1.6 生成客户端私钥和证书
+# =============================================
+echo -e "${GREEN}[6/7] 生成客户端私钥和证书...${NC}"
+
+# 生成客户端私钥
+echo "生成客户端私钥 (key.pem)..."
+openssl genrsa -out key.pem 4096
+
+# 生成客户端证书签名请求
+echo "生成客户端证书签名请求 (client.csr)..."
+openssl req -subj '/CN=client' -new -key key.pem -out client.csr
+
+# 配置客户端证书扩展属性
+echo "配置客户端证书扩展属性..."
+echo extendedKeyUsage = clientAuth > extfile-client.cnf
+
+# 生成客户端证书
+echo "生成客户端证书 (cert.pem)..."
+openssl x509 -req -days 3650 -sha256 -in client.csr \
+    -CA ca.pem -CAkey ca-key.pem -CAcreateserial \
+    -out cert.pem -extfile extfile-client.cnf
+
+echo -e "${GREEN}✓ 客户端证书生成完成${NC}"
+echo ""
+
+# =============================================
+# 1.7 设置正确的文件权限并清理临时文件
+# =============================================
+echo -e "${GREEN}[7/7] 设置文件权限并清理临时文件...${NC}"
+
+# 设置正确权限（只有 root 可读写）
+chmod 0400 ca-key.pem server-key.pem key.pem
+chmod 0444 ca.pem server-cert.pem cert.pem
+
+# 清理临时文件
+rm -f server.csr client.csr extfile.cnf extfile-client.cnf ca.srl
+
+# 列出生成的文件
+echo ""
+echo -e "${GREEN}========================================${NC}"
+echo -e "${GREEN}✓ 所有证书生成完成！${NC}"
+echo -e "${GREEN}========================================${NC}"
+echo ""
+echo -e "${YELLOW}生成的文件列表:${NC}"
+ls -la *.pem
+echo ""
+echo -e "${YELLOW}证书文件说明:${NC}"
+echo "  ca.pem          - CA 证书（客户端和服务端都需要）"
+echo "  ca-key.pem      - CA 私钥（务必妥善保管）"
+echo "  server-cert.pem - 服务端证书"
+echo "  server-key.pem  - 服务端私钥"
+echo "  cert.pem        - 客户端证书"
+echo "  key.pem         - 客户端私钥"
+echo ""
+echo -e "${GREEN}下一步:${NC}"
+echo "1. 配置 Docker 使用 TLS:"
+echo "   sudo vim /etc/docker/daemon.json"
+echo "   {"
+echo "     \"hosts\": [\"tcp://0.0.0.0:2376\", \"unix:///var/run/docker.sock\"],"
+echo "     \"tls\": true,"
+echo "     \"tlscert\": \"/etc/docker/certs/server-cert.pem\","
+echo "     \"tlskey\": \"/etc/docker/certs/server-key.pem\","
+echo "     \"tlscacert\": \"/etc/docker/certs/ca.pem\""
+echo "   }"
+echo ""
+echo "2. 重启 Docker:"
+echo "   sudo systemctl restart docker"
+echo ""
+echo "3. 客户端连接测试:"
+echo "   docker --tlsverify --tlscacert=$CERT_DIR/ca.pem \\"
+echo "          --tlscert=$CERT_DIR/cert.pem \\"
+echo "          --tlskey=$CERT_DIR/key.pem \\"
+echo "          -H tcp://$SERVER_ADDR:2376 version"
+````
+
+
+
+这个过程会生成`ca.pem`、`server-cert.pem`、`server-key.pem`几份关键文件。你需要参考官方文档或使用脚本生成证书（注意证书中的IP或域名必须与你的服务器地址匹配）。
+
+之后，编辑Docker的配置文件`/etc/docker/daemon.json`（如果不存在则新建）
+
+```json
+{
+  "hosts": ["tcp://0.0.0.0:2376", "unix:///var/run/docker.sock"],
+  "tlsverify": true,
+  "tlscacert": "/etc/docker/ca.pem",
+  "tlscert": "/etc/docker/server-cert.pem",
+  "tlskey": "/etc/docker/server-key.pem"
+}
+```
+
+保存后，重启Docker服务
+
+```cmd
+ sudo systemctl daemon-reload
+ sudo systemctl restart docker
+```
+
+
+
+### 客户端连接配置
+
+````cmd
+3.1 将证书复制到客户端
+将服务器上的三个证书文件安全地复制到你的客户端电脑：
+ca.pem
+cert.pem
+key.pem
+
+# 在客户端电脑执行（将<用户名>和<服务器IP>替换为实际值） 建议保存在~/.docker/目录下。
+scp root@192.168.100.110:/etc/docker/certs/{ca.pem,cert.pem,key.pem} C:/Users/yangkaihu/.docker/
+
+````
+
+**第二步：配置防火墙，允许2376端口的访问**
+
+需要确保服务器的防火墙允许外部访问2376端口
+
+```cmd
+# 如果是firewalld
+sudo firewall-cmd --zone=public --add-port=2376/tcp --permanent
+sudo firewall-cmd --reload
+```
+
+> 如果你用的是阿里云、腾讯云等云服务器，记得还要在云平台的“安全组”规则中放行这个端口
+
+**第三步：从客户端电脑连接**
+
+首先，把第一步生成的`ca.pem`、`cert.pem`、`key.pem`这三个客户端证书文件，从服务器复制到你的本地电脑（例如保存在`~/.docker/`目录下）。
+
+然后，在你的本地终端执行连接命令：
+
+```cmd
+docker --tlsverify \
+    --tlscacert=/path/to/ca.pem \
+    --tlscert=/path/to/cert.pem \
+    --tlskey=/path/to/key.pem \
+    -H tcp://<192.168.100.110>:2376 version
+```
+
+# Linux  
+
+## 安装 RockyCentos 8
+
+1.  下载： [VM](https://www.sysgeek.cn/install-vmware-workstation-pro/#0-下载-vmware-workstation-pro-个人免费版) 和 镜像 [centos8](https://wiki.centos.org/Download.html)    [almalinux](https://almalinux.org/get-almalinux/)   或者 安装   [RockeyLinux](https://rockylinux.org/download)
+
+```markdown
+最新密匙
+    4A4RR-813DK-M81A9-4U35H-06KND    NZ4RR-FTK5H-H81C1-Q30QH-1V2LA     
+    JU090-6039P-08409-8J0QH-2YR7F    4Y09U-AJK97-089Z0-A3054-83KLA 
+    4C21U-2KK9Q-M8130-4V2QH-CF810   MC60H-DWHD5-H80U9-6V85M-8280D
+通用密钥
+    JU090-6039P-08409-8J0QH-2YR7F
+```
+
+2. 网络配置
+   1. 手动配置网络：修改： /etc/sysconfig/network-script/ifcfg-ens33
+
+```mariadb
+IPADDR=192.168.1.11 #网卡IP地址
+NETMASK=255.255.255.0 #子网掩码
+GATEWAY=192.168.1.2 #网卡网关地址
+DNS1=8.8.8.8 #网卡DNS地址
+
+重启使其生效。使用命令：service network restart / systemctl restart network
+```
+
+
+
+## rockyCentos 8 基本配置脚本
+
+```shell
+#!/bin/bash
+
+set -euo pipefail
+
+# ========== 1. 备份原有 yum 源 ==========
+echo "配置原有 yum 源"
+
+if [ -d /etc/yum.repos.d ]; then
+    # 避免重复嵌套
+    sudo rm -rf /etc/yum.repos.d.backup
+    sudo cp -r /etc/yum.repos.d /etc/yum.repos.d.backup
+    echo "已备份到 /etc/yum.repos.d.backup"
+fi
+
+# ========== 2. 替换 Rocky Linux 官方源为阿里云 ==========
+echo "替换 Rocky Linux 官方源为阿里云镜像"
+
+sudo sed -e 's|^mirrorlist=|#mirrorlist=|g' \
+         -e 's|^#baseurl=http://dl.rockylinux.org/$contentdir|baseurl=https://mirrors.aliyun.com/rockylinux|g' \
+         -i.bak \
+         /etc/yum.repos.d/[Rr]ocky*.repo
+
+echo "清理并重建缓存"
+sudo dnf clean all
+sudo dnf makecache
+
+# ========== 3. 验证是否生效 ==========
+echo "验证是否生效"
+sudo dnf repolist
+
+# ========== 4. 配置 EPEL 扩展源 ==========
+if [ -f /etc/yum.repos.d/epel.repo ]; then
+    echo "已存在 epel.repo"
+else
+    sudo dnf install -y epel-release
+fi
+
+# 注释 metalink，启用阿里云 baseurl
+sudo sed -i \
+    -e 's|^metalink=|#metalink=|g' \
+    -e 's|^#baseurl=https://download.example/pub/epel|baseurl=https://mirrors.aliyun.com/epel|g' \
+    /etc/yum.repos.d/epel.repo
+
+echo "清理并重建缓存"
+sudo dnf clean all
+sudo dnf makecache
+
+# ========== 5. 安装 32 位 glibc ==========
+sudo dnf -y install glibc.i686
+
+# ========== 6. 关闭 SELinux ==========
+sudo sed -i 's/^SELINUX=enforcing/SELINUX=disabled/' /etc/selinux/config
+# 临时关闭当前会话的 SELinux（可选）
+sudo setenforce 0 || true
+
+echo "全部完成，SELinux 配置需重启后生效"
+
+#===================== 安装python3 =====================
+
+sudo dnf update -y
+sudo dnf install python3 -y
+sudo dnf install python3-pip -y
+
+echo "验证是否安装成功"
+python3 -V
+
+sudo alternatives --set python /usr/bin/python3
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+```
+
+
+
+## 防火墙
+
+> Linux防火墙类型主要有iptables和firewalld两种
+>
+> - iptables是一种静态防火墙，早期在Linux系统中广泛使用，其配置文件位于/etc/sysconfig/iptables中。
+> - 而firewalld则是一种动态防火墙，目前已经取代了iptables，配置文件位于/usr/lib/firewalld和/etc/firewalld中
+
+1. systemctl start  /disable/enable /status  firewalld
+2. 命令刷新虚拟防火墙:   firewall-cmd --reload 
+3. 查看当前防火墙规则：   firewall-cmd --list-all 、查看已经开发的端口   Firewall-cmd --list-ports 
+4. 配置端口的入站连接：firewall-cmd --zone=public  --add/--remove-port=<端口号>/tcp  --permanent
+5. 允许特定IP地址范围的入站连接
+
+```tsx
+firewall-cmd --zone=public --add-source=<IP地址/子网掩码> --permanent
+   - 列如：允许来自192.168.0.0/24 子网的连接
+         firewall-cmd --zone=public --add-source=192.168.0.0/24 --permanent
+
+查看本机已经开启的端口号
+    - centos7以下使用: netstat -ant,7使用ss ：ss -ant
+              
+Firewalld 端口转发
+        firewall-cmd --query-masquerade # 检查是否允许伪装IP
+        firewall-cmd --add-masquerade # 允许防火墙伪装IP
+        firewall-cmd --remove-masquerade# 禁止防火墙伪装IP
+            man firewall-cmd                               ##查看帮助
+        
+    # 将80端口的流量转发至8080
+    firewall-cmd --add-forward-port=port=80:proto=tcp:toport=8080
+    
+    # 将80端口的流量转发至192.168.0.1的8080端口
+    firewall-cmd --add-forward-port=port=80:proto=tcp:toaddr=192.168.0.1:toport=8080
+软连接
+   ln -s  目标指令1   目标指令2
+        给nginx 建立一个可以全局访问的软连接
+     ln -s  /usr/local/nginx/sbin/nginx   /usr/local/bin/nginx
+    
+配置jdk 环境变量：
+    export JAVA_HOME=/opt/jdk1.8
+    export PATH=$JAVA_HOME/bin:$PATH
+// export CLASSPATH=.:$JAVA_HOME/lib/dt.jar:$JAVA_HOME/lib/tools.jar             
+```
+
+## 环境开发配置
+
+1. 接着进行一个个删除包，输入：rpm -e --nodeps +包名
+2. 最后再次：rpm -qa | grep java检查是否删除完即可去[oraclejdk](https://www.oracle.com/java/technologies/downloads/#java8) 官网下载  
+3. 配置环境变量： 用vim /etc/profile进入编辑状态，加入下边这段配置
+4. 重新加载配置，输入：source /etc/profile
+
+```sh
+export JAVA_HOME=/opt/devtools/jdk1.8.0_341
+
+export PATH=$JAVA_HOME/bin:$PATH
+export CLASSPATH=.:$JAVA_HOME/lib/dt.jar:$JAVA_HOME/lib/tools.jar
+```
+
+或者 直接下载： yum install -y java-21-openjdk-devel
+
+
+
+端口转发
+
+1. VMware NAT 端口映射 (适用于宿主机有公网IP)
+
+2. **打开设置**：在 VMware Workstation 中，点击“编辑” -> “虚拟网络编辑器”。
+3. **选择NAT模式**：选中 VMnet8 (NAT模式)，点击“NAT设置”。
+4. **添加映射**：点击“添加”，配置端口转发规则：
+   - **主机端口**：外网访问的端口（如 `8080`）。
+   - **虚拟机IP**：VM内部IP（如 `192.168.138.128`）。
+   - **虚拟机端口**：服务实际端口（如 `80`）。
+5. **开放防火墙**：在宿主机“Windows防火墙”的“入站规则”中添加新规则，允许刚才设置的端口通过。 
+
+
+
+## 时间同步
+
+```sh
+# 1. 备份原配置文件（以防万一）
+sudo cp /etc/chrony.conf /etc/chrony.conf.bak
+
+# 2. 写入新配置
+sudo tee /etc/chrony.conf > /dev/null <<'EOF'
+# 使用阿里云 NTP 服务器（国内访问速度快，稳定性高）
+server ntp.aliyun.com iburst
+server ntp1.aliyun.com iburst
+server ntp2.aliyun.com iburst
+server ntp3.aliyun.com iburst
+server ntp4.aliyun.com iburst
+server ntp5.aliyun.com iburst
+server ntp6.aliyun.com iburst
+server ntp7.aliyun.com iburst
+
+# 记录时钟漂移数据，用于长期调整
+driftfile /var/lib/chrony/drift
+
+# 如果系统时钟偏移超过 1 秒，在前 3 次更新时直接步进（跳过缓慢调整）
+makestep 1.0 3
+
+# 将系统时间定期同步到硬件时钟（RTC），防止重启后时间回退
+rtcsync
+
+# 启用硬件时间戳（提升同步精度，如果硬件支持）
+hwtimestamp *
+
+# 日志记录目录
+logdir /var/log/chrony
+
+# 指定 NTP 认证密钥文件
+keyfile /etc/chrony.keys
+
+# 从系统时区数据库获取闰秒信息
+leapsectz right/UTC
+
+# 日志记录内容（取消注释可开启详细日志）
+# log measurements statistics tracking
+
+# 如果网络中断，仍然以最后一次同步的时间为准提供服务（默认为禁用）
+# local stratum 10
+EOF
+
+# 3. 重启 chrony 服务
+sudo systemctl restart chronyd
+
+# 4. 启用开机自启（如果尚未启用）
+sudo systemctl enable chronyd
+
+# 5. 立即强制同步（快速校准时间）
+sudo chronyc -a makestep
+
+# 6. 查看同步状态
+chronyc sources -v
+```
+
+
+
+
+
+## 部署Ollama
+
+
+
+1. 下载 go 语言支持 [go 官网下载页面](https://go.dev/dl/)  
+
+2. 解压： sudo tar -C /usr/local -xzf go1.22.5.linux-amd64.tar.gz
+
+3. ```cmd
+   export PATH=$PATH:/usr/local/go/bin
+   ```
+
+4. go version
+
+或者 使用docker 部署
+
+```cmd
+1. 拉取： 
+docker pull ollama/ollama
+
+2. 启动容器： 
+
+docker run -d \
+  --name ollama \
+  -p 11434:11434 \
+  -v ollama_data:/root/.ollama \
+  -e OLLAMA_HOST=0.0.0.0 \
+  --restart unless-stopped \
+  ollama/ollama
+  
+3. 验证是否成功
+# 查看容器状态，应该能看到 'ollama' 这个容器是 'Up' 状态
+docker ps
+
+# 查看 Ollama 的 API 是否响应，返回空列表说明服务正常[citation:3]
+curl http://192.168.100.101:11434/api/tags
+
+拉取并运行一个模型
+     Ollama 本身只是个运行平台，它需要具体的模型才能聊天。最火的开源模型之一就是 DeepSeek-R1，你可以根据自己的电脑配置来选择不同“尺寸”的版本
+
+     对于初次尝试，推荐从 1.5b 版本开始，它下载快、占用资源少 ,
+     进入 Ollama 容器并拉取模型
+# 这里以 1.5b 模型的轻量版为例，体积小，下载快
+sh: docker exec -it ollama ollama pull deepseek-r1:1.5b
+
+看到 success 的字样，就说明模型下载完成.和模型聊聊天,下载成功后，可以直接在终端里和它互动，看看效果
+docker exec -it ollama ollama run deepseek-r1:1.5b
+
+
+
+给它装个图形界面
+# 1. 拉取 Open WebUI 的镜像
+docker pull ghcr.io/open-webui/open-webui:main
+
+# 2. 运行 Open WebUI 容器，让它连上刚才启动的 Ollama
+docker run -d \
+  -p 3000:8080 \
+  -v open-webui:/app/backend/data \
+  -e OLLAMA_BASE_URL=http://192.168.100.101:11434 \
+  --name open-webui \
+  --restart always \
+  ghcr.io/open-webui/open-webui:main
+  
+  等 10-15 秒后，执行这个命令确认状态
+  docker ps --filter "name=open-webui"
+```
+
+1.  配置到Continue 插件
+
+
+
+# Git一文带你理解如何使用
+
+* 工作区: 在电脑上能看到的目录
+* 版本库: 工作区有一个隐藏目录 .git ， 这个不算工作区，而是git的版本库
+* 暂存区: 一般存放在 .git 目录下的index 文件 (.git/index) 中，暂存区有时也叫索引
+
+![](https://i-blog.csdnimg.cn/direct/ef78d80ebe9d4d5ca31eadec6a921cd9.png)
+
+## 基本操作(重点基础操作)
+
+![](https://i-blog.csdnimg.cn/direct/74be59aa5d4946ec87ccc4f5de6c031d.png)
+
+## Git基础知识点
+
+### 常用git 指令
+
+1. 【删除分支】Git删除远程分支： git branch -d 【local_branch_name】|  git push origin –delete 【origin_branch_name】
+
+2. 【查看分支】查看所有的本地和远程分支:  git branch -a
+
+3. 【创建分支】创建本地分支： git branch [Local_branch_name]
+
+4. 【将本地分支v1合并到本地分支v2】
+
+   ```txt
+   # 第一步：确保v1 包含最新代码
+   # 在合并前，建议先把远程 v1.0.0（或你之前关联的远程分支）的最新代码同步到本地的 v1 中，确保你合并的是最新内容。
+   
+   # 切到 v1 拉取最新
+   git checkout v1
+   git pull origin v1.0.0   # 如果跟踪已设置，直接 git pull 即可
+   
+   # 切回 v2（此时 v2 还是你新建时的旧状态）
+   git checkout v2
+   
+   # 第 2 步：将本地 v1 合并到当前分支 v2, 因为你现在就在 v2 上，直接执行：
+   git merge v1
+   
+   #第 3 步：处理可能的结果
+   *若无冲突：合并成功，v2 现在拥有了 v1 的全部代码。此时你可以直接在 v2 上开始开发新功能了。
+   
+   *若有冲突：Git 会提示哪些文件冲突。用编辑器解决冲突后，执行：
+   git add .
+   git commit -m "merge v1 into v2"
+   ```
+
+   ### 特别提醒（针对“新建 v2”的情况）
+
+   既然你是**新建**的 `v2` 分支，说明它刚创建时是基于某个基点的。执行 `git merge v1` 后：
+
+   - 如果 `v2` 上还没有任何你写的**新提交**，那么这次合并属于**快进合并**（Fast-forward），Git 只会让 `v2` 的指针直接指向 `v1` 的位置。效果上等同于 `v2` 和 `v1` 代码完全一致，非常适合作为开发起点。
+   - 如果后续你在 `v2` 上写了很多新代码，而 `v1` 也在不断更新，你只需要**重复执行 `git checkout v2` 和 `git merge v1`**，就能持续把 `v1` 的更新拉进你的开发分支，避免最后集成时出现大规模冲突
+
+   ### 另一种方式（不切换分支）
+
+   如果你不想来回切换分支，也可以直接在当前 `v2` 下执行：
+
+   ```shell
+   git fetch origin              # 先拉取远程所有更新
+   git merge origin/v1.0.0      # 直接将远程 v1.0.0 合并到当前 v2
+   ```
+
+   （前提是远程 `v1.0.0` 的内容就是你想合并的代码，不需要经过本地 `v1` 中转）
+
+5. 【合并 远程分支到本地当前分支上】
+
+   ```txt
+   # 先拉取远程最新代码（只更新本地缓存，不会合并到你的工作区）
+   git fetch origin  [版本 or tag]
+   
+   # 然后再合并最新的远程 v1.0.0 到当前分支
+   git merge origin/v1.0.0
+   ```
+
+   | 命令                      | 合并的内容                                           | 适用场景                                                     |
+   | :------------------------ | :--------------------------------------------------- | :----------------------------------------------------------- |
+   | `git merge v1`            | 合并**本地 `v1` 分支**上的所有提交                   | 如果你在本地 `v1` 上做过额外修改（未推送到远程），就用这个。 |
+   | `git merge origin/v1.0.0` | 合并**远程仓库 `origin` 的 `v1.0.0` 分支**的最新快照 | 如果你本地 `v1` 只是纯粹跟踪远程，且没有本地独有提交，用这个效果一样，且更直接。 |
+
+
+
+### 查看分支树结构
+
+查看分支树结构：git log –graph  ,  也可以给他设置别名，一劳永逸：
+
+-  git config --global alias.tree-full "log --graph --all --pretty=format:'%h %ad %s (%an) %d' --date=short"
+-  or  git log --graph --pretty=format:'%C(yellow)%h%Creset %s %Cgreen(%cr)%Creset %C(blue)<%an>%Creset %C(red)%d%Creset' --all
+-  或   git config --global alias.tree "log --graph --all --oneline --decorate"
+
+**一句话总结规律：**
+
+**显示顺序优先级：`HEAD`（当前分支） > 本地分支 > 远程分支 > 标签**
+
+- 如果 `HEAD` 指向某个分支，那个分支**排第一**。
+- 如果没有 `HEAD`（比如是一个不带分支的标签或裸提交），则按**字母顺序**列出本地分支。
+- 之后列出远程跟踪分支（通常 `origin/xxx` 按字母顺序）。
+
+**用你的例子验证：**
+
+- **提交 1**：`HEAD` 在 `newFile` → 所以 `HEAD -> newFile` 排第一 → 然后列出同指向该提交的 `origin/1.0.0`。 这里表示 三个引用都指向了同一个提交，所以是并列关系
+- **提交 2**：`HEAD` 不在这里（因为 `HEAD` 在 `newFile` 分支上，而该分支已离开 `main`）→ 所以没有 `HEAD` → 按字母顺序列出：`origin/main`（o 前）→ `main`（m 后）
+
+### 推送分支流程
+
+```cmd
+git checkout -b 新分支名    # 创建并切换
+git add .                  # 添加 到暂存区
+git commit -m "说明"        # 提交 本地仓库
+git push -u origin 本地分支名:新分支名 or 本地支名（默认推送到远程仓库的当前分支） # 推送并创建远程分支
+```
+
+| 写法                     | 效果                         |
+| :----------------------- | :--------------------------- |
+| `git push origin A`      | 本地 `A` 推送到远程 `A`      |
+| `git push origin A:B`    | 本地 `A` 推送到远程 `B`      |
+| `git push -u origin A:B` | 推送 + 本地 `A` 追踪远程 `B` |
+
+**简单记忆**：`本地分支:远程分支`，冒号左边是你本地的名字，右边是远程的名字
+
+### 分支切换与隐藏
+
+当前分支有**未提交的修改**，而 `git checkout` 切换到其他分支时，这些修改会被覆盖，所以 Git 阻止了你
+
+1. 临时保存
+
+   -  暂存当前所有修改： git stash , 
+   -  恢复最近一次暂存并删除记录  ：  git stash pop  stash@{0}
+   -  恢复最近一次暂存（保留记录）:   git stash apply  stash@{0}
+
+2. 如果想把修改的带到新分支：
+
+     - 使用 stash 再 apply
+
+       - ```cmd
+         git stash
+         git checkout newFile
+         git stash pop
+         ```
+
+
+### 合并分支
+
+根提供的 Git 历史，当前状态如下：
+
+- **当前分支**：`v1.0.0`（HEAD 指向 `066d151`）
+- **`main` 分支**：指向 `4ce3c57`（最早的那个 `First commit`）
+- **`v1.0.0` 与 `main` 的差异**：`v1.0.0` 包含从 `e9cc860` 到 `066d151` 的所有提交，而 `main` 只有一个初始提交，因此你的 `v1.0.0` 分支有大量 `main` 没有的内容。
+
+#### 目标一: 将本地分支修改合并到 main
+
+##### 方法 1：直接合并（推荐，保留完整历史）
+
+> 假设当前所在分支是v1.0.0 , 那么，建议先将v1.0.0 合并到本地main 分支上，让后在推送到远程分支main
+
+```# 1. 确保当前在 v1.0.0 分支（你已经在了）
+# 1. 切换到 v1.0.0 并拉取远程最新
+git checkout v1.0.0
+git pull origin v1.0.0          # 或 git merge origin/v1.0.0
+
+# 2. 切换到 main 并更新到最新
+git checkout main
+git pull origin main
+
+# 3. 合并 v1.0.0 到 main
+git merge v1.0.0
+
+# 4. 解决冲突（若有），然后提交
+# git status
+# 编辑冲突文件 → git add <file> → git commit
+
+# 5. 推送合并后的 main
+git push origin main
+```
+
+
+
+如果希望合并后 `main` 的提交历史保持整洁（单线），也可以使用 `rebase` 后再合并，但你的分支历史比较复杂，建议直接用 `merge`。
+
+##### 方法 2：变基后再合并（使历史更线性）
+
+```bash
+git checkout v1.0.0
+git rebase main          # 将 v1.0.0 的提交移动到 main 的最新提交之后
+git checkout main
+git merge v1.0.0         # 此时是 fast-forward 合并
+git push origin main
+```
+
+如果你的 `v1.0.0` 已经推送到远程并被别人基于它开发过，不要用 rebase，否则会改写历史。从你的输出看，`origin/1.0.2` 指向了最新的 `066d151`，但 `origin/1.0.0` 还在旧提交。如果你不确定是否多人协作，直接用 `merge` 最安全
+
+#### 目标二：同步各个分支
+
+从你的输出看，有几个分支的状态不一致：
+
+| 本地分支  | 指向的提交                                                   | 远程跟踪分支                  | 是否同步   |
+| :-------- | :----------------------------------------------------------- | :---------------------------- | :--------- |
+| `v1.0.0`  | `066d151` (最新)                                             | 无直接远程对应                | 需推送     |
+| `1.0.2`   | `cc4cd2d` (比最新落后1个提交)                                | `origin/1.0.2` 指向 `066d151` | 落后于远程 |
+| `1.0.1`   | 不存在于本地？根据图，本地没有 `1.0.1` 分支，只有 `origin/1.0.1` | `origin/1.0.1` 指向 `8c6034d` | -          |
+| `newFile` | `e9cc860`                                                    | 无远程对应                    | 落后很多   |
+| `main`    | `4ce3c57`                                                    | `origin/main` 相同            | 已同步     |
+
+#### 同步步骤建议：
+
+##### 1. 将本地 `1.0.2` 与远程 `origin/1.0.2` 同步（因为远程已经更新到 `066d151`）
+
+bash
+
+```
+git checkout 1.0.2
+git reset --hard origin/1.0.2   # 使本地 1.0.2 完全等于远程 1.0.2
+# 或者使用 git pull --rebase
+```
+
+
+
+> ⚠️ 如果本地 `1.0.2` 有未推送的修改，请先备份或使用 `git merge` 而不是 `reset --hard`。
+
+##### 2. 推送本地 `v1.0.0` 到远程，并让它跟踪 `origin/v1.0.0`（如果远程没有这个分支）
+
+bash
+
+```
+git checkout v1.0.0
+git push -u origin v1.0.0      # 创建远程分支 v1.0.0 并建立跟踪
+```
+
+
+
+##### 3. 删除或忽略过时的 `newFile` 分支（如果需要）
+
+bash
+
+```
+git branch -d newFile          # 如果不再需要
+# 或 git branch -D newFile 强制删除
+```
+
+
+
+##### 4. 将 `origin/1.0.0` 也更新到最新（如果希望它指向最新提交）
+
+当前 `origin/1.0.0` 指向 `e9cc860`，而 `v1.0.0` 已经领先很多。如果你希望远程的 `1.0.0` 分支也代表最新内容：
+
+bash
+
+```
+git push origin v1.0.0:1.0.0   # 将本地 v1.0.0 推送到远程的 1.0.0 分支
+```
+
+
+
+##### 5. 删除本地的 `1.0.1` 分支（如果没有本地修改）
+
+bash
+
+```
+git branch -d 1.0.1            # 如果本地存在
+# 或者直接删除远程跟踪引用（不影响远程分支本身）
+git branch -dr origin/1.0.1
+```
+
+
+
+------
+
+##### 总结命令序列（直接复制执行）
+
+假设你希望：
+
+- 将 `v1.0.0` 合并到 `main`
+- 同步 `1.0.2` 使其等于远程 `origin/1.0.2`
+- 推送 `v1.0.0` 到远程
+- 清理过时分支
+
+bash
+
+```
+# 1. 同步本地 1.0.2
+git checkout 1.0.2
+git reset --hard origin/1.0.2
+
+# 2. 合并 v1.0.0 到 main
+git checkout main
+git merge v1.0.0
+git push origin main
+
+# 3. 推送 v1.0.0 到远程
+git checkout v1.0.0
+git push -u origin v1.0.0
+
+# 4. (可选) 更新远程 1.0.0 指向最新内容
+git push origin v1.0.0:1.0.0
+
+# 5. 删除本地 newFile 分支
+git branch -d newFile
+
+# 6. 删除本地对 1.0.1 的远程跟踪引用（如果存在）
+git branch -dr origin/1.0.1
+```
+
+
+
+执行前建议先用 `git status` 确认工作区干净。如果合并时遇到冲突，按提示解决后 `git add . && git commit`。
+
+如果你的实际意图只是“同步所有分支使它们都指向最新的 `066d151`”，那么更简单：用 `git push origin v1.0.0:1.0.0`、`git push origin v1.0.0:main` 等强制推送（需要 `-f` 参数），但这会丢失 `main` 上的 `First commit` 历史（除非你明确要覆盖）。通常不建议覆盖 `main`，而是合并过去。
+
+
+
+
+
+## 如何优雅的整合远程项目到本地上
+
+1. **想让历史干净、线性，选 `rebase`**
+   -  拉取远程特定分支到本地仓库： git  fetch origin  1.0.1  ,  修改之后先 add 再 提交 本地仓库
+      - 选择变基： git rebase origin/v1.0.1
+        -  推送远程仓库： git push origin HEAD:v1.0.1
+      - 选择合并： git  merge origin/v1.0.1
+        -   推送远程仓库： git push origin HEAD:v1.0.1
+
+```
+git clone -b release-rocketmq-console-1.0.0 --depth 1 https://github.com/apache/rocketmq-externals.git
+```
+
+
+
+# 部署Nexue 私服
+
+### 方案选型
+
+| 方案              | 协议       | 特点                           | 适用场景             |
+| :---------------- | :--------- | :----------------------------- | :------------------- |
+| **Nexus3 OSS**    | EPL-1.0    | 功能全面，社区活跃，支持多格式 | **中小企业首选**     |
+| Apache Archiva    | Apache 2.0 | 轻量，功能单薄                 | 个人/超小型团队      |
+| JFrog Artifactory | 商业       | 功能强大，成本高               | 大型企业、全栈DevOps |
+
+#### 硬件要求
+
+| 资源 | 最低配置 | 推荐配置   |
+| :--- | :------- | :--------- |
+| CPU  | 2核      | 4核+       |
+| 内存 | 4GB      | 8GB+       |
+| 磁盘 | 20GB     | 100GB+ SSD |
+
+#### 软件要求
+
+- JDK：Nexus 3.70+ 版本需要 **JDK 17**，旧版本可用 JDK 8
+- 操作系统：Linux（推荐）、Windows、macOS
+
+
+
+### Linux 二进制部署（无 Docker 环境）
+
+```markdown
+# 1. 安装 JDK 21
+# CentOS
+yum install -y java-21-openjdk java-21-openjdk-devel
+
+
+# 2. 下载并解压 Nexus  /opt/devtools/
+wget https://download.sonatype.com/nexus/3/nexus-3.91.1-04-linux-x86_64.tar.gz
+
+tar -zxvf nexus-3.91.1-04-linux-x86_64.tar.gz -C /opt/
+
+# 创建软链接（方便后续升级）
+sudo ln -s /opt/nexus-3.91.1-04 /opt/nexus
+
+# 3. 创建运行用户并赋权
+sudo useradd -r -d /opt/nexus -s /bin/bash nexus
+sudo chown -R nexus:nexus /opt/nexus /opt/sonatype-work
+
+# 4. 修改 JVM 参数（编辑 /opt/nexus-3.70.1-02/bin/nexus.vmoptions）
+# -Xms4g -Xmx4g -XX:MaxDirectMemorySize=2g
+
+# 5. 创建 systemd 服务
+sudo cat > /etc/systemd/system/nexus.service << 'EOF'
+[Unit]
+Description=Nexus Repository Manager
+After=network.target
+
+[Service]
+Type=simple
+User=nexus
+Group=nexus
+ExecStart=/opt/nexus/bin/nexus run
+ExecStop=/opt/nexus/bin/nexus stop
+Restart=on-failure
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# 6. 重新加载并启动
+sudo systemctl daemon-reload
+sudo systemctl reset-failed nexus
+sudo systemctl start nexus
+
+# 4. 查看状态
+sudo systemctl status nexus
+
+# 查看日志（确认没有报错）
+sudo journalctl -u nexus -f
+
+# 7. 获取初始密码
+cat /opt/sonatype-work/nexus3/admin.password
+```
+
+
+
+### 访问与初始登录
+
+- 访问地址：`http://服务器IP:8081`
+- 默认用户名：`admin`
+- 初始密码：查看 `admin.password` 文件（位置见上）
+
+首次登录会要求修改密码，并询问是否开启匿名访问，建议**内网环境开启匿名读取权限**，简化客户端配置
+
+
+
+### 远程仓库配置
+
+#### 配置阿里云代理仓库（国内加速）
+
+记住一个原则：**下载用组，上传用宿主。** 由于 Maven 中央仓库在国外，访问很慢，建议添加阿里云镜像作为代理：
+
+1. 登录 Nexus 管理界面
+2. 点击顶部齿轮图标（设置）→ **Repositories**
+3. 点击 **Create repository** → 选择 `maven2 (proxy)`
+4. 填写配置：
+   - **Name**: `aliyun-maven`
+   - **Remote storage**:   http://maven.aliyun.com/nexus/content/groups/public/
+5. 点击 **Create repository**
+6. 将 `aliyun-maven` 添加到 `maven-public` 仓库组中（编辑 `maven-public`，在 Member repositories 中移动）
+
+#### 设置允许重复发布
+
+在正式开发中，经常需要重复部署同一版本的构件。`maven-snapshots` 默认允许重复发布，无需修改。
+
+- 进入 `maven-releases` 仓库
+- 找到 **Hosted → Deployment policy**
+- 选择 **Allow redeploy**
+
+
+
+> 特别注意：
+>
+> 1. **检查 `aliyun-maven` 仓库类型**：
+>    - 进入 **Server Administration and Configuration**（⚙️）→ **Repository** → **Repositories**
+>    - 找到 `aliyun-maven`，查看其 **Type** 列
+>    - 如果是 `proxy` 或 `group`，**不能直接 deploy**，需要创建另外一个 `hosted` 仓库
+
+
+
+Nexus 仓库类型的核心设计决定的：
+
+| 仓库类型               | 作用                                                         | 能否上传         |
+| :--------------------- | :----------------------------------------------------------- | :--------------- |
+| **Proxy（代理仓库）**  | 代理远程仓库（如 Maven 中央仓库），缓存下载的依赖，供内网使用。 | ❌ **不能**       |
+| **Hosted（宿主仓库）** | 存储公司自己开发的组件、第三方非开源 Jar 等。                | ✅ **可以**       |
+| **Group（仓库组）**    | 将多个仓库聚合，提供统一访问地址，方便下载。                 | ❌ 不能（仅聚合） |
+
+> *"You can't upload artifacts to a proxy repository that's written in the Nexus docs."*
+> *"代理仓库 Proxy 用于代理远程仓库，通过 nexus 访问其他公共仓库，不能保存自己上传的资源。"*
+
+创建一个宿主仓库用于上传
+
+- 点击 **Create repository** → 选择 **maven2 (hosted)**
+- 填写：
+  - Name: `maven-releases`（或你喜欢的名字）
+  - Version policy: `Release`
+  - Deployment policy: `Allow redeploy`（如果需要覆盖）
+- 点击 **Create repository**
+
+
+
+### Maven 客户端配置
+
+#### 全局配置（settings.xml）
+
+> **注意**：`<server>` 中的 `<id>` 必须与后续 `pom.xml` 中 `distributionManagement` 的 `<repository>` 的 `<id>` 一致。
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 
+          http://maven.apache.org/xsd/settings-1.0.0.xsd">
+    
+    <!-- 1. 配置部署认证信息 -->
+    <servers>
+        <server>
+            <id>nexus-releases</id>
+            <username>admin</username>
+            <password>你的密码</password>
+        </server>
+        <server>
+            <id>nexus-snapshots</id>
+            <username>admin</username>
+            <password>你的密码</password>
+        </server>
+    </servers>
+    
+    <!-- 2. 配置镜像（可选，将所有请求指向私服） -->
+    <mirrors>
+        <mirror>
+            <id>nexus</id>
+            <mirrorOf>*</mirrorOf>
+            <url>http://你的服务器IP:8081/repository/maven-public/</url>
+        </mirror>
+    </mirrors>
+    
+    <!-- 3. 配置仓库（可选，推荐通过 profile 配置） -->
+    <profiles>
+        <profile>
+            <id>nexus</id>
+            <repositories>
+                <repository>
+                    <id>nexus</id>
+                    <url>http://你的服务器IP:8081/repository/maven-public/</url>
+                    <releases>
+                        <enabled>true</enabled>
+                    </releases>
+                    <snapshots>
+                        <enabled>true</enabled>
+                    </snapshots>
+                </repository>
+            </repositories>
+            <pluginRepositories>
+                <pluginRepository>
+                    <id>nexus</id>
+                    <url>http://你的服务器IP:8081/repository/maven-public/</url>
+                    <releases>
+                        <enabled>true</enabled>
+                    </releases>
+                    <snapshots>
+                        <enabled>true</enabled>
+                    </snapshots>
+                </pluginRepository>
+            </pluginRepositories>
+        </profile>
+    </profiles>
+    
+    <!-- 4. 激活 profile -->
+    <activeProfiles>
+        <activeProfile>nexus</activeProfile>
+    </activeProfiles>
+    
+</settings>
+```
+
+
+
+#### 项目级别配置（不使用 mirror 时）
+
+> 如果不想使用全局 mirror，可以在项目的 `pom.xml` 中直接配置仓库
+
+```xml
+<repositories>
+    <repository>
+        <id>my-nexus</id>
+        <name>My Nexus Repository</name>
+        <url>http://你的服务器IP:8081/repository/maven-public/</url>
+        <releases>
+            <enabled>true</enabled>
+            <updatePolicy>daily</updatePolicy>
+        </releases>
+        <snapshots>
+            <enabled>true</enabled>
+            <updatePolicy>always</updatePolicy>
+        </snapshots>
+    </repository>
+</repositories>
+
+<pluginRepositories>
+    <pluginRepository>
+        <id>my-nexus</id>
+        <url>http://你的服务器IP:8081/repository/maven-public/</url>
+        <releases>
+            <enabled>true</enabled>
+        </releases>
+        <snapshots>
+            <enabled>true</enabled>
+        </snapshots>
+    </pluginRepository>
+</pluginRepositories>
+```
+
+
+
+### 部署项目到私服
+
+#### 在项目的 pom.xml 中配置分发地址
+
+> **注意**：`<repository>` 的 URL **不能**是 `maven-public` 的地址，必须指定具体的宿主仓库。
+
+```xml
+<!-- 项目基本信息（必须） -->
+<groupId>com.yourcompany</groupId>
+<artifactId>your-project</artifactId>
+<version>1.0.0</version>
+<!-- 或快照版本：<version>1.0.0-SNAPSHOT</version> -->
+
+<!-- 分发管理 -->
+ <distributionManagement>
+        <repository>
+            <id>nexus-releases</id>
+            <name>netcoding-x</name>
+            <url>http://ip:port/repository/netcoding-x</url>
+        </repository>
+        <snapshotRepository>
+            <id>nexus-snapshots</id>
+            <name>Snapshots Repository</name>
+            <url>http://ip:port/repository/maven-snapshots</url>
+        </snapshotRepository>
+    </distributionManagement>
+```
+
+
+
+#### 执行部署命令
+
+```
+mvn clean deploy
+```
+
+- 如果版本号以 `-SNAPSHOT` 结尾，会上传到 `maven-snapshots`
+- 否则上传到 `maven-releases`
+
+部署成功后，可以在 Nexus 管理界面查看已上传的构件。
+
+
+
+
+
+### 在目标项目中配置并使用
+
+>  其他开发者配置好 Maven 的 `settings.xml`（第五步）后，直接在 `pom.xml` 中添加依赖即可：
+>
+>  Maven 依赖由三个坐标（GAV）唯一定位：`groupId`、`artifactId` 和 `version`。这个信息就在你**上传时使用的 `pom.xml`** 文件中。请打开这个文件，找到 `<project>` 标签下的这三个属性：
+
+
+
+#### 方案一：全局配置（推荐）
+
+修改 Maven 的 `settings.xml` 文件（通常在 `~/.m2/` 或 Maven 安装目录的 `conf/` 下），添加一个指向你私服仓库组的镜像。这是最优雅的方式，配置一次，所有项目都能从私服下载依赖，无需逐个修改 `pom.xml`。
+
+xml （推荐如下使用maven-public）
+
+```
+<mirrors>
+    <mirror>
+        <id>nexus-private</id>
+        <mirrorOf>*</mirrorOf>
+        <name>Nexus Private Repository</name>
+        <!-- 使用仓库组地址，它聚合了多个仓库 -->
+        <url>http://ip:port/repository/maven-public/</url>
+    </mirror>
+</mirrors>
+```
+
+
+
+> 这里使用 `maven-public`（仓库组地址）而不是 `netcoding-x`。仓库组通常由你的 Nexus 管理员预先配置，它聚合了 `netcoding-x` 等宿主仓库和 `aliyun-maven` 等代理仓库，是最佳的对外统一入口。
+
+#### 方案二：单项目配置（仅当前项目生效）
+
+在你的**目标项目**的 `pom.xml` 中，添加 `<repositories>` 标签，告诉 Maven 去你的私服下载依赖。
+
+xml
+
+```
+<repositories>
+    <repository>
+        <id>nexus-private</id>
+        <url>http://ip:port/repository/maven-public/</url>
+        <releases>
+            <enabled>true</enabled>
+        </releases>
+        <snapshots>
+            <enabled>false</enabled> <!-- 如果是正式版，通常关掉快照 -->
+        </snapshots>
+    </repository>
+</repositories>
+```
+
+
+
+#### 最后：添加依赖声明
+
+完成上述任一配置后，在你的**目标项目**的 `pom.xml` 的 `<dependencies>` 标签内，添加你刚才找到的坐标：
+
+xml
+
+```xml
+<dependency>
+    <groupId>com.captcha.api</groupId>
+    <artifactId>captcha-api</artifactId>
+    <version>1.1.0</version>
+</dependency>
+```
+
+保存后，Maven 就会自动从你的 Nexus 私服 (`netcoding-x` 仓库) 下载这个依赖了。Maven 会先从本地仓库查找，如果没有则请求私服，私服会缓存构件供后续使用。
+
+
+
+
+
+### 手动上传第三方 JAR
+
+如果遇到 Maven 仓库中没有的第三方 JAR（如 Oracle JDBC 驱动），可以通过 Nexus Web 界面上传：
+
+1. 登录 Nexus 管理界面
+2. 点击 **Upload** 按钮
+3. 选择目标仓库（如 `maven-releases`）
+4. 填写 GAV 坐标（groupId、artifactId、version）
+5. 选择 JAR 文件并上传
+
+
+
+### 总结
+
+> Nexus 私服的核心工作流程： **Maven 客户端 → Nexus 私服 → 远程公共仓库**
+>
+> - 你要把这个项目当作“类库”给别人用，打包时**绝对不能**用 `spring-boot-maven-plugin`。应该用普通jar `maven-jar-plugin`   或者 **`maven-shade-plugin`**：专为**制作库的 FatJar** 设计，它会将所有依赖的类**重命名后直接解压**到你的 Jar 根目录下，并且不会创建任何特殊结构。这样，Maven 就能读取到所有类了
+>
+>   ```xml
+>   <plugin>
+>       <groupId>org.apache.maven.plugins</groupId>
+>       <artifactId>maven-shade-plugin</artifactId>
+>       <version>3.5.0</version>
+>       <executions>
+>           <execution>
+>               <phase>package</phase>
+>               <goals>
+>                   <goal>shade</goal>
+>               </goals>
+>           </execution>
+>       </executions>
+>   </plugin>
+>   ```
+>
+> 
+>
+> - 同时，在要被引入的依赖源码中 需要配置自动配置类, 这样做的目的是在引入maven 后， 就不用手动去获取bean 对象了
+>
+> - ```java
+>   package com.captcha.api.config;
+>   
+>   import org.springframework.context.annotation.ComponentScan;
+>   import org.springframework.context.annotation.Configuration;
+>   
+>   @Configuration
+>   @ComponentScan("com.captcha.api")
+>   public class CaptchaAutoConfiguration {
+>   }
+>   ```
+>
+> - 创建清单文件： `src/main/resources/META-INF/spring/` 目录下，创建一个名为 `org.springframework.boot.autoconfigure.AutoConfiguration.imports` 的文件。名字必须是这个，且不能显示添加后缀.txt.  
+>
+>   同时，该文件内容 是： com.captcha.api.config.CaptchaAutoConfiguration
+
+1. **修改 `pom.xml`**
+   检查你的 `pom.xml`，找到 `spring-boot-maven-plugin` 相关配置，**直接删除或注释掉**，或者把它替换成普通的 `maven-jar-plugin`（更简单的方法是：如果你的 `pom.xml` 是 `spring-boot-starter-parent`，直接注释掉 `spring-boot-maven-plugin` 就行）。
+
+2. **重新打包**
+   在项目根目录执行：
+
+   bash
+
+   ```
+   mvn clean package
+   
+    <!-- 普通 JAR 插件 -->
+           <plugin>
+               <groupId>org.apache.maven.plugins</groupId>
+               <artifactId>maven-jar-plugin</artifactId>
+               <version>3.3.0</version>
+               <configuration>
+                   <classifier>api</classifier>
+               </configuration>
+           </plugin>
+   ```
+
+   
+
+   这次打出来的 JAR 包会小很多，内部结构也会是正常的目录格式。
+
+3. **重新上传到 Nexus**
+   把新打的包上传到 `netcoding-x` 仓库，**记得升级版本号**（比如改成 `1.1.1`），用新坐标重新引入。
+
+4. **在你的业务项目中更新依赖**
+   把版本号改成新的，重新刷新 Maven。
+
+流程步骤： 
+
+1. **下载依赖**：客户端请求私服 → 私服有则直接返回 → 没有则从远程仓库下载并缓存
+2. **部署构件**：客户端执行 `mvn deploy` → 上传到私服的宿主仓库
+3. **团队共享**：其他开发者从同一私服拉取，实现局域网加速
+
+搭建完成后，你的项目就成为了一个 Maven 仓库地址，团队成员只需在 `pom.xml` 中配置依赖即可使用。
+
+如果需要进一步了解 Nexus 的权限管理、LDAP 集成或备份策略，请告诉我！
+
+
+
+
+
+
+
+
+
+
+
+# Node配置和安装
+
+官方人员意识到这一点，将 Npm 安装集成到了 Node，也就是说现在你只需要安装一个 Node，就同时安装了 Npm。
+
+## 下载[NVM](https://nvm.uihtm.com/)  or  [地址1](https://github.com/coreybutler/nvm-windows/releases)
+
+> 下载nvm包管理器: [点击下载](https://github.com/coreybutler/nvm-windows/releases); 并自定义目录下安装，在nvm 目录下 setting.text 文件加入淘宝镜像：
+
+```markdown
+ nvm  node_mirror  https://npmmirror.com/mirrors/node/  
+ nvm npm_mirror  https://npmmirror.com/mirrors/npm/ 
+```
+
+[NPM 介绍](https://dkvirus.gitbooks.io/-npm/content/chapter1.html)    [NPM 版本](https://www.npmjs.com/package/npm?activeTab=versions)   [华为开源镜像库](https://mirrors.huaweicloud.com/home)
+
+## 设置registry地址
+
+> registry = "http://registry.npmmirror.com/"  ||  npm config set registry http://registry.npmmirror.com/
+
+一般情况，安装npm 时，默认会 在C:\Users\yang目录下生成一个.npmrc  文件，该文件便是 npm  的 镜像文件
+
+2. 管理员cmd 模式开启node管理版本功能: nvm on , 之后便可以下载 nvm install [版本号];使用指定nodejs 版本：nvm use [版本号]
+
+3. 如果在下载某个版本时用的不是指定的镜像源，也可以在下载时直接指定镜像源：
+
+ ```markdown
+npm install  --registry=https://registry.npmmirror.com  [版本号]
+ ```
+
+## 配置 Node 环境变量
+
+* 配置nvm 变量：NVM_SYMLINK  ： D:\Program Files\nodejs   和  NVM_HOME：D:\nvm
+* 在安装nodejs 路径下 分别创建node_global(存放全局包的下载)、node_cache 并进行如下步骤： 
+
+```markdown
+○ 以管理员方式运行cmd: 
+	§ npm config set prefix "D:\nvm4w\nodejs\node_global"
+	§ npm config set cache "D:\nvm4w\nodejs\node_cache"
+  可以使用npm config  get 或者 npm config list   或者 npm config get registry  查看是否设置成功
+```
+
+		测试： 输入npm install express -g
+
+## nvm 常用指令
+
+```shell
+$ nvm version         // 查看nvm版本
+$ nvm install 4.6.2   // 安装node4.6.2版本（附带安装npm）
+$ nvm uninstall 4.6.2 // 卸载node4.6.2版本
+$ nvm list            // 查看node版本
+$ nvm use 4.6.2       // 将node版本切换到4.6.2版本
+$ nvm root　　　　     // 查看nvm安装路径 
+$ nvm install latest  //下载最新的node版本和与之对应的npm版本
+$ nvm list available // 显示所有可以下载的版本
+```
+
+## pip 
+
+配置全局镜像源
+
+```cmd
+pip config set global.index-url https://pypi.mirrors.ustc.edu.cn/simple/   |   https://mirrors.aliyun.com/pypi/simple/
+```
+
+
+
+***
+
 
 
 
