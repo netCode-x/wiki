@@ -83,49 +83,6 @@
   - **具名插槽**：通过自定义的 `props`（如 `header`、`footer`）传递
 - ​					
 
-## 类组件
-
-类组件的生命周期： 组件的挂载 -> 组件的更新 -> 组件的卸载 
-
-- Mounting(挂载)：已插入真实 DOM
-  - **`constructor(props)`**
-    初始化 `state`、绑定方法（现代写法常用箭头函数自动绑定，可省略手动 bind）。
-  - **`static getDerivedStateFromProps(props, state)`**
-    **静态方法**。根据 `props` 衍生 `state`（谨慎使用！易引发反模式）。返回新 `state` 对象或 `null`。**每次渲染前调用**（含初始挂载）。
-  - **`render()`**
-    **唯一必需方法**。返回 JSX，应为纯函数（无副作用）。
-  - **`componentDidMount()`**
-    DOM 已插入。**发起请求、订阅、操作 DOM、设置定时器** 的标准位置。
-- Updating(更新)：正在被重新渲染
-  - **`static getDerivedStateFromProps()`**
-    同挂载阶段逻辑（`props` 或 `state` 变化时触发）。
-  - **`shouldComponentUpdate(nextProps, nextState)`**
-    性能优化关键！返回 `false` 可跳过本次渲染（**`PureComponent` 会自动浅比较**）。
-  - **`render()`**
-    重新计算 UI。
-  - **`getSnapshotBeforeUpdate(prevProps, prevState)`**
-    **DOM 更新前**捕获信息（如滚动位置），返回值作为第三参数传入 `componentDidUpdate`。
-  - **`componentDidUpdate(prevProps, prevState, snapshot)`**
-    DOM 已更新。**操作更新后 DOM、条件性发起请求**（务必比较 `prevProps` 避免死循环）
-- Unmounting(卸载)：已移出真实 DOM!
-  - **`componentWillUnmount()`**
-    **清理副作用**：清除定时器、取消订阅、移除事件监听等。防止内存泄漏！
-- 错误处理阶段
-  - **`static getDerivedStateFromError(error)`**
-    渲染降级 UI（如错误提示页）。
-  - **`componentDidCatch(error, errorInfo)`**
-    记录错误日志（上报监控系统）。
-
-⚠️ 重要废弃/不安全方法（React 16.3+）
-
-| 原方法                      | 状态     | 替代方案                                                 |
-| :-------------------------- | :------- | :------------------------------------------------------- |
-| `componentWillMount`        | **废弃** | 逻辑移至 `constructor` 或 `componentDidMount`            |
-| `componentWillReceiveProps` | **废弃** | 用 `getDerivedStateFromProps` 或 `useEffect`（函数组件） |
-| `componentWillUpdate`       | **废弃** | 用 `getSnapshotBeforeUpdate` + `componentDidUpdate`      |
-
-废弃原因： 在v15的版本，更新过程是同步的，往往一个主线程长时间被占用，会导致页面性能问题；**React Fiber的机制:** 利用浏览器 `requestIdleCallback` 将可中断的任务进行分片处理，每一个小片的运行时间很短，这样唯一的线程就不会被独占
-
 
 
 ****
