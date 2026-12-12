@@ -81,203 +81,66 @@
 - 在 React 中，没有像 Vue 那样原生的 `<slot>` 标签。React 中的“插槽”本质上是 **通过 `props` 传递 React 元素或组件**。
   - **默认插槽**：通过内置的 `props.children` 传递。
   - **具名插槽**：通过自定义的 `props`（如 `header`、`footer`）传递
-- ​					
+  
+- 这里有两种写法
 
+  ```tsx
+  interface ChildProps {
+    render: (name: string) => React.ReactNode;
+  }
+  
+  function Child({ render }: ChildProps) {
+    return <div>{render('Tom')}</div>;
+  }
+  另外一种是 通过 直接将interface 放在声明里面来
+  ```
 
-
-****
-
-
+  
 
 # Hooks 函数
 
-## 状态管理
+## 状态管理 - 闭包
 
-在 React 函数组件中，闭包是 JavaScript 的核心特性，而非 React 的缺陷。它导致“事件处理函数捕获的是定义时的 state 快照”，这是理解 useState 行为的关键。以下用最简示例精准解析：
-
-
-
-> 🔑 闭包本质一句话
->
-> **每次组件渲染 = 生成全新作用域**
-> 该次渲染中定义的函数（如事件处理）会“记住”此作用域内的所有变量（含 state），形成**独立闭包**。后续 state 更新不会影响已捕获的旧值，Render（协调） + Commit（提交） = 完整渲染周期
-
-比如这里的定时任务三秒后该handle 方法已经执行完毕（一个闭包），并提交更新视图:
+将一个函数封闭打包成一个可以被其他地方调用的， 如下makeCounter 就是一个闭包,也就是一个函数
 
 ```tsx
-    const [x, setX] = useState(0)
-    console.log('视图更新渲染' )
-    const handle = () => {
-        console.log('[点击时] 当前 count =', x); // 捕获点击瞬间的 count
-        setTimeout(() => {
-            setX(x + 1); // ❌ 闭包陷阱：count 始终是点击时的旧值
-            console.log('[3秒后] 使用的 count =', x);
-        }, 3000);
+function makeCounter() {
+  let n = 0;
+  return () => ++n;
+}
 
-    }
+const a = makeCounter();
+const b = makeCounter();
+
+console.log(a(), a(), a()); // 1 2 3
+console.log(b());           // 1  ← a 和 b 各自持有独立的 n
 ```
 
+多次调用 `a` 后 `n` 还在累加，说明 `n` 被"关"在闭包里了；`a`、`b` 各自一份，说明每次调用 `makeCounter` 都创建了新的闭包环境
 
+### setState 
 
-React组件分类: 
-
-- **函数组件**
-  - **不具备 :   “状态、ref、周期函数”等内容**,第一次渲染完毕后,无法基于组件内部的操作来控制其更新,因此称之为静态组件!
-  - 但是具备属性及插槽,父组件可以控制其重新渲染,渲染流程简单,渲染速度较快!  基于FP(函数式编程)思想设计,提供更细粒度的逻辑组织和复用!
-- **类组件**
-  - **具备:  “状态、ref、周期函数、属性、插槽”等内容**,可以灵活的控制组件更新,基于钩子函数也可灵活掌控不同阶段处理不同的事情!
-  - 渲染流程繁琐,渲染速度相对较慢!基于OOP(面向对象编程)思想设计,更方便实现继承等!
-
-
-
-### setState 进阶（类组件）✅
-
-> 在 React 中，**`setState` 仅适用于类组件（Class Components）**，用于安全、高效地更新组件内部状态
->
-> | 场景                              | 说明                                                         |
-> | :-------------------------------- | :----------------------------------------------------------- |
-> | **类组件中需要更新 `this.state`** | 唯一合法使用场景（如表单输入、异步数据加载后更新）           |
-> | **需在状态更新后执行逻辑**        | 使用 `setState(updater, callback)` 的回调参数                |
-> | **依赖前一状态计算新值**          | 使用函数式更新：`setState(prev => ({ count: prev.count + 1 }))` |
-
-**this.setState({partialState},{callback})**
+this.setState({partialState},{callback})
 
 - **partialState**: 支持局部状态更改 
 
-- **callback**: 在状态更改/视图更新完毕后执行（也可以说只要执行了setState， callback 一定会执行）
-
-  - callback 发生在componentDidUpdate 周期函数之后（componentDidUpdate 会在任何状态更改后都触发执行，而回调函数方式，可以在指定状态更新后处理）
-  - 特殊，即使我们基于shouldComponentUpdate阻止了状态/视图更新，componentDidUpdate 周期函数肯定不会执行，但是我们设置的这个Callback 回调函数依然会被触发执行
-
-  ```jsx 
-  this.setState({
-      x:100  // 不论总共有多少状态，我们只修改了x,其余的状态不动
-  })
-  ```
-
-  ```jsx
-  class Demo extends React.Component {
-    state={
-        x:10,
-        y:4,
-        z:1
-    };
-    handle=()=>{
-        let{x,y,z} = this.state;
-        this.setState({x:x+1});
-        console.log(x);
-        this.setState({y:y+1});
-        console.log(y);
-        this.setState({z:z+1});
-        console.log(z);
-    }
-    render() {
-        console.log("视图渲染")
-        let {x,y,z} = this.state;
-        return<div>
-            x:{x}   -   y:{y}   -   z:{z}
-            <br/>
-            <button onClick={this.handle}>按钮</button>
-        </div>
-    }
-  }
-  ```
-
-
-
-如上 9 ~15行代码；当触发事件调用到该处函数时， 不会立即更新状态和视图而是将他加入到更新队列中，**当上下文中的代码都处理完毕后**，才会让更新队列中的任务，统一渲染或者更新一次（批处理）：
+- **callback**: 在状态更改/视图更新完毕后执行（也就是说只要执行了setState， callback 一定会执行）,  通常我们需要在控制台上显示当前的值就使用回调
 
  重要注意事项（类组件专属）
 
-1. **异步与批量更新**
-   `setState` 可能异步执行（合成事件/生命周期中），**切勿依赖 `this.state` 立即生效（上下文处理完毕后，才更新队列）**
-   → 始终用函数式更新：`setState(prev => ...)`
-2. **禁止在 `render` 中调用**
-   会导致无限循环渲染（React 18+ 会抛出错误）
+1. 异步与批量更新
+2. **禁止在 `render` 中调用**：会导致无限循环渲染（React 18+ 会抛出错误）
 3. **浅合并特性**
    `setState({ a: 1 })` 不会覆盖 `state.b`，但嵌套对象需手动展开
-4. **回调参数替代 `componentDidUpdate`** （就算componentDidUpdate` 被暂停了，callback 也可以回调）
-   适合更新后立即操作 DOM（如滚动定位）
-
-| 阶段 | 生命周期                          | 说明                                     | ⚠️ 关键注意事项                                               |
-| ---- | --------------------------------- | ---------------------------------------- | ------------------------------------------------------------ |
-| 1    | `static getDerivedStateFromProps` | 每次渲染前调用（含 setState 触发的更新） | ❌ 禁止调用 `setState`（静态方法，设计上通过返回对象更新 state） |
-| 2    | `shouldComponentUpdate`           | 决定是否继续更新（性能优化关键）         | ❌ 禁止调用 `setState`（会触发无限循环） ✅ 返回 `false` 可跳过后续所有流程 |
-| 3    | `render`                          | 生成新的 Virtual DOM                     | ❌ 绝对禁止调用 `setState`（React 会抛出 `Cannot update during an existing state transition` 错误） |
-| 4    | `getSnapshotBeforeUpdate`         | DOM 更新前捕获快照（如滚动位置）         | ❌ 禁止调用 `setState`（React 会警告：`Cannot update state in getSnapshotBeforeUpdate`） |
-| 5    | `componentDidUpdate`              | DOM 已更新，可执行副作用                 | ✅ 可调用 `setState`，但必须加条件判断 ❌ 无条件调用 → 无限循环 |
-| 6    | `setState(updater, callback)`     | 回调在 `componentDidUpdate` 之后执行     | ✅ 安全获取更新后 DOM 状态                                    |
+4. **回调参数替代 `componentDidUpdate`** （就算componentDidUpdate` 被暂停了，callback 也可以回调）适合更新后立即操作 DOM（如滚动定位）
 
 当我们需要根据前两个参数更新后的值作为第三个参数的值时，这个时候react 提供了一个方法， 来自于 react-dom 中解构出来的 **flushSync**
 
 - flushSync: 可以刷新 "updater 更新队列",**强制中断当前批量更新上下文，同步执行并提交更新到 DOM**！！！
 
-核心机制澄清（破除误解
-
-| 误解说法            | 正确解释                                                     |
-| :------------------ | :----------------------------------------------------------- |
-| “立刻批处理一次”    | ❌ **打断批处理**：强制清空当前更新队列中 `flushSync` 回调内的更新，并**立即同步渲染** |
-| “刷新 updater 队列” | ⚠️ **仅清空回调内更新**：仅处理 `flushSync` 回调中触发的更新，外部更新仍按原批量逻辑执行 |
-| “安全高效”          | ⚠️ **阻塞主线程**：同步执行 → 阻塞浏览器渲染/用户交互，滥用会导致卡顿 |
-
-关键行为演示（React 18+）
-
-```jsx
-import { flushSync } from 'react-dom';
-
-function Demo() {
-  const [count, setCount] = useState(0);
-  const divRef = useRef(null);
-
-  const handleClick = () => {
-    // 普通更新（加入批量队列）
-    setCount(1); 
-    
-    // ❗ flushSync 强制中断批量：
-    flushSync(() => {
-      setCount(2); // 立即同步渲染 → DOM 更新为 2
-    });
-    
-    // 此时可安全读取更新后的 DOM
-    console.log(divRef.current.textContent); // 输出 "2"
-    
-    // 外部更新（count=1）被推迟到 flushSync 之后执行
-    // 最终 DOM 显示 "1"（因后续更新覆盖）
-  };
-
-  return (
-    <div ref={divRef} onClick={handleClick}>
-      {count}
-    </div>
-  );
-}
-```
-
-```sequence
+![flushSync](D:\Users\yangs\Desktop\个人笔记\React笔记.assets\image-20261212132301671.png)
 
 
-    participant  用户点击
-    participant  React 批量上下文
-    participant  flushSync
-    participant  DOM
-    
-    用户点击->React 批量上下文: 触React 批量上下文 handleClick
-    React 批量上下文->>React 批量上下文: setCount(1) → 入队（待批量）
-    React 批量上下文->>flushSync: flushSync(() => setCount(2))
-    flushSync->>DOM: 立即同步渲染 count=2
-    flushSync-->>React 批量上下文: 返回（DOM 已更新）
-    React 批量上下文->>React 批量上下文: 读取 DOM（此时为 2）
-    React 批量上下文->>DOM: 批量处理剩余更新（count=1）
-    Note over DOM: 最终显示 1（被覆盖）
-```
-
-
-
-**废弃生命周期警告**：
-使用 `UNSAFE_componentWillReceiveProps` 等方法会触发控制台警告，且 **React 19 可能彻底移除**。迁移指南：
-
-- 用 `getDerivedStateFromProps` 替代 `componentWillReceiveProps`
-- 用 `getSnapshotBeforeUpdate` + `componentDidUpdate` 替代 `componentWillUpdate`
 
 #### 各生命周期中调用 `setState` 安全指南
 
@@ -290,90 +153,22 @@ function Demo() {
 | 事件处理函数           | ✅                     | React 18+ 自动批量更新，安全高效                             |
 | `setTimeout`/Promise   | ✅（React 18+）        | React 17- 需 `unstable_batchedUpdates` 手动批量              |
 
-#### 经典陷阱与解决方案
-
-```jsx
-// ❌ 陷阱1：componentDidUpdate 无限循环
-componentDidUpdate() {
-  this.setState({ count: this.state.count + 1 }); // 每次更新触发新更新！
-}
-
-// ✅ 修复：添加条件判断
-componentDidUpdate(prevProps, prevState) {
-  if (prevState.count !== this.state.count) {
-    this.setState({ log: `Updated to ${this.state.count}` }); // 安全
-  }
-}
-
-// ❌ 陷阱2：render 中调用 setState
-render() {
-  this.setState({ flag: true }); // React 抛出错误！
-  return <div>...</div>;
-}
-
-// ✅ 正确：在事件中更新
-handleClick = () => this.setState({ flag: true });
-```
-
-#### 终极总结
-
-1. **`setState` 本身不直接“设计”生命周期**，而是**触发更新流程**，由 React 调度器按规范执行生命周期链
-
-2. **安全调用 `setState` 的位置**：
-
-   - ✅ 事件处理函数、定时器（React 18+）
-   - ✅ `componentDidMount`（谨慎）
-   - ✅ `componentDidUpdate`（**必须条件判断**）
-
-3. **现代开发强烈建议**：
-
-   > 🌐 **新项目请使用函数组件 + Hooks**
-   >
-   > - 用 `useEffect` 替代 `componentDidMount`/`Update`/`Unmount`
-   > - 用 `useState` 替代 `setState`
-   > - 逻辑更清晰，无生命周期陷阱
-   >   （React 官方文档已将 Hooks 作为默认方案）
-
 理解 `setState` 与生命周期的交互，是维护遗留类组件的关键；但面向未来，**掌握 Hooks 是现代 React 开发的必备能力**。
 
-
-
-### useState 进阶（函数组件）✅	
-
-
-
-> 在函数组件中使用状态**，**并且后期基于状态的修改，可以让组件更新，类似于类组件中的setState**； 他执行于 组件加载完之后， 该干些什么
->
-> let [state,setState] = useState(initialValue);   返回一个state,以及更新state 的函数
->
-
-- 执行useState，传递的initialValue （初始状态，可以是任意类型；如果是函数，则会在初始渲染时执行其返回值）是初始状态值，返回结果是一个数组：[状态值，修改状态的方法]
-
-  - state变量存储的是获取的当前状态值
-  - setState()变量存储的是修改状态的方法，并且会通知视图更新
-
-
 **注意：`setState` 本身是异步的，在同一个同步事件中多次调用 `setState` 会被合并（批处理），只触发一次渲染。**
+
+### useState 	
+
+let [state,setState] = useState(initialValue);   返回一个state,以及更新state 的函数
+
+- state变量存储的是当前状态值
+- setState()变量存储的是修改状态的方法，并且会通知视图更新
 
 - `useState` 的 **setter（如 `setX`）调用是同步的**，但 **组件重新渲染是异步调度的**。这是 React 精心设计的机制，需精准理解“同步入队”与“异步渲染”的区别
 
 -   也就是说，在同步中多次调用setState，第一次他会把需要更新 值放在更新队列中，直到函数的上下文执行完毕才统一更新更新队列，并通知视图渲染    
-  - ​    可以使用flusySync（）强制 更新当前更新队列
-
-#### useState处理机制
-
-
-
-> 函数组件的每一次渲染（或者更新），都是把**函数重新执行**，产生全新的“私有上下文”
->
-> - 内部的代码都需要重新执行一次，涉及到的函数需要重新构建，这些函数的作用域（私有上下文）是**每一次执行的DEMO 产生的闭包** 
->   -   setState(5)，一般都是直接替换，不合并对象
->   -   setCount(c => c+1)  解决了闭包问题     **优先函数式更新**：`setCount(c => c + 1)` 避免闭包陷阱
-> - 每一次执行DEMO 函数，也会把useState 重新执行。
->   - 执行useState，只有第一次，设置的初始值会生效，其余以后再执行，获取的状态都是最新的状态值
->   - 返回的修改状态的方法，每一次都是返回一个新的     
->
-> （图示）https://raw.githubusercontent.com/Hashmite/PicGo/main/img/20251209204817802.png
+  
+  
 
 #### 内部工作机制（基于 Fiber 架构）
 
@@ -415,59 +210,7 @@ function useState(initialValue){
 | **组件重新渲染**          | ⏳ **异步** | 由 Scheduler 在微任务/宏任务中调度（受批处理影响） | `useEffect` 中才能看到新值                |
 | **DOM 更新完成**          | ⏳ **异步** | 渲染后协调 Virtual DOM → 提交真实 DOM              | `useEffect` 执行时 DOM 已更新             |
 
- 执行useState: 把需要的状态信息都放在对象中统一管理
-
-- 执行setState方法的时候，传递的是啥，就把状态“整体”改为啥值，并不会象类组件中的this.setState 一样，支持部分状态的更新
-  -   处理办法就是，将存储的值进行解构出来，通常 这样写  …state   
-  -   官方的建议是： 需要多个状态，就把useState执行多次即可  
-
-```tsx
- console.log('视图更新渲染')
-    const [x, setX] = useState(10)
-    const [y, setY] = useState(20)
-    const [z, setZ] = useState(30)
-
-    const handle=()=>{
-        setX(x + 1);
-        setY(y + 1);
-       
-        setZ(z + 1);
-    }
-```
-
-1. 上述执行handle  方法，实际上因为useState 是异步函数，所以 上诉代码中的setXxx被执行后，被依次将值放在了更新队列中，当当前方法或者函数执行完毕后 更新 更新队列并通知视图渲染数据
-
-   -  如果需要单独更新某个值实现同步更新，可以使用 
-
-   - ```tsx
-     flushSync(()=>{
-         // 需要同步的状态值设置  
-     })
-     ```
-
-   - 该方法的作用就是执行flushSync ，并立刻刷新更新队列并通知视图渲染
-
-2. 在react16 中, 也和this.setState一样，放在合成事件&周期函数中，都是异步的操作，但是放在其他的异步操作中，（列如： 定时器，手动绑定的事件中等，它是同步的）
-
-🌐 批处理机制（决定“渲染次数”的关键）
-
-| React 版本    | 事件回调内 | setTimeout/Promise | 原生事件   | 说明                       |
-| :------------ | :--------- | :----------------- | :--------- | :------------------------- |
-| **React ≤17** | ✅ 1 次渲染 | ❌ 多次渲染         | ❌ 多次渲染 | 仅 React 事件内批处理      |
-| **React 18+** | ✅ 1 次渲染 | ✅ **1 次渲染**     | ✅ 1 次渲染 | **自动批处理（所有上下文** |
-
-```tsx
-// React 18+：以下仅触发 1 次渲染（count = 3）
-setTimeout(() => {
-  setCount(c => c + 1); // 1
-  setCount(c => c + 1); // 2
-  setCount(c => c + 1); // 3
-}, 100);
-```
-
-
-
-🆚 与类组件 `setState` 对比
+ 与类组件 `setState` 对比
 
 | 特性                       | `useState`setter         | `this.setState`(类组件)             |
 | :------------------------- | :----------------------- | :---------------------------------- |
@@ -477,46 +220,6 @@ setTimeout(() => {
 | **批处理范围 (React 18+)** | 所有上下文               | 所有上下文                          |
 | **获取新值方式**           | `useEffect` / 函数式更新 | 回调函数 / `componentDidUpdate`     |
 
-> 💡 **关键共识**：
-> **“不能立即读取新 state” 的本质是函数组件的闭包特性 + 渲染异步性，而非 setter 本身异步**
-> （类组件同理：`this.setState({a:1}); console.log(this.state.a)` 仍为旧值）
-
-🚨 常见误区澄清
-
-| 误区                           | 正确解释                                                     |
-| :----------------------------- | :----------------------------------------------------------- |
-| “`setX` 是异步函数”            | ❌ `setX` 是同步函数，立即返回（无 Promise）                  |
-| “多次 `setX` 会多次渲染”       | ❌ React 18+ 自动批处理 → **仅 1 次渲染**                     |
-| “用 `await setX` 能获取新值”   | ❌ `setX` 不返回 Promise，`await` 无效                        |
-| “`flushSync` 让 `setX` 变同步” | ⚠️ `flushSync` 强制**同步完成渲染**，但 `setX` 本身仍是同步入队 |
-
-```tsx
-const [count, setCount] = useState(0);
-
-const handleClick = () => {
-  console.log('1. 调用前:', count); // 0
-  setCount(1);                    // ✅ 同步入队
-  console.log('2. 调用后立即读:', count); // 0（闭包快照！）
-  setCount(2);                    // ✅ 同步入队（与上一条合并）
-  console.log('3. 再次读:', count);    // 0
-};
-
-useEffect(() => {
-  console.log('4. useEffect 中:', count); // 2（批处理后最终值）
-}, [count]);
-```
-
-💡 获取新 state 的正确姿势
-
-| 场景                 | 方案              | 代码示例                                           |
-| :------------------- | :---------------- | :------------------------------------------------- |
-| **更新后执行副作用** | `useEffect`       | `useEffect(() => { /* 操作新 state */ }, [count])` |
-| **依赖前一状态计算** | 函数式更新        | `setCount(prev => prev + 1)`                       |
-| **需要同步读取 DOM** | `flushSync` + ref | 见上文示例                                         |
-| **调试当前渲染值**   | 直接使用变量      | `console.log('本次渲染 count:', count)`            |
-
-✅ 终极总结
-
 1. **`setX` 本身是同步操作**：立即入队，无延迟
 2. **“异步感”来源**：
    - 函数组件闭包特性 → 当前作用域 `x` 不变
@@ -524,87 +227,16 @@ useEffect(() => {
 3. **React 18+ 核心改进**：
    - 所有上下文自动批处理 → 多次 `setX` 仅 1 次渲染
    - 无需手动 `unstable_batchedUpdates`
-4. **开发建议**：
-   - ✅ 用函数式更新解决闭包陷阱
-   - ✅ 用 `useEffect` 响应 state 变化
-   - ✅ 保留 StrictMode（双重渲染是保护机制）
-   - ❌ 不要试图“等待” state 更新（违背 React 哲学）
-
-#### 函数更新和优化
-
-useState 自带了性能优化的机制：
-
-- 每一次修改状态值的时候，会拿最新要修改的值和之前的状态值做比较（基于object.is 作比较）
-
-- 如果发现两次的值是一样的，则不会修改状态，也不会通知视图更新（可以理解为，类似于PureComponent，在shouldComponentUpdate 中做了浅比较和优化）
-
-- usetState 方法中，也可以在该方法中包含写一个函数，
-  
-   ```tsx
-   let [state,setState]=useState(()=>{
-       return total;
-   })
-   ```
-
-  该函数只在第一次初始化的时候执行，之后的操作中不再执行该方法
-  
-- 如下所示，实际拿到的数据是 11，视图更新1次 （显示如： ②视图更新渲染）（每执行handle 方法视图渲染两次） 那如何实现累计呢，setXxx 方法中，需要将函数中的prev 进行累计返回即可： setX(prev=>{})
-
-  -  第一次flushSync,setX(10+1)=11 通知视图渲染
-  -  第二次flushSync,setX(10+1)=11，不通知视图渲染，闭包中 `x` 始终为初始值 10 → 每次都设为 11，但当前 state 已是 11 → React **Bailout**（`Object.is(11,11)=true`）
-
-  ```tsx
-  const [x, setX] = useState(10)
-      console.log('视图更新渲染' +x)
-      const handle = () => {
-         for(let i=0;i<10;i++){
-             flushSync(()=>{
-                 setX(x+1)
-             })
-         }
-      }
-  ```
-
-          ```tsx
-              console.log('视图更新渲染' )
-              const handle = () => {
-                 for(let i=0;i<10;i++){
-                     flushSync(()=>{
-                         setX(prex =>{
-                             return prex+1
-                         })
-                     })
-                 }
-          
-              }
-          ```
-
-
-
-`useState` 的处理机制依赖于 React 的 Fiber 架构和 Hooks 链表。每次 `setState` 会触发更新调度，经过协调和提交阶段最终更新 UI。理解**批处理**、闭包陷阱和**函数式更新**有助于避免常见错误，写出更高效的 React 组件。
 
 如果需要更深入的源码分析，可以查阅 React 源码中 `ReactFiberHooks.js` 的相关实现
 
-###   useReducer 实现对状态统一管理✅
+###   useReducer 
 
-> useReducer 是useState 的升级，而sueState 是 state 的升级
->
-> 使用 `useReducer` **结合 Context API** 可实现轻量级、类型安全的跨组件状态统一管理（“简易 Redux 模式”）。简单的说，就是useReducer 将 状态管理和 执行的函数剥离出来由客户端自己维护
+#### 内部工作机制（基于 Fiber 架构）
 
 ```tsx
 const [state, dispatch] = useReducer(reducer, initialArg, init?);
 ```
-
-- **`reducer`**：纯函数 `(state, action) => newState`，根据当前状态和 action 返回新状态。
-- **`initialArg`**：初始状态的值，或者传递给 `init` 函数的参数。
-- **`init`**（可选）：惰性初始化函数 `(initialArg) => initialState`，返回真正的初始状态。如果提供，则 `initialArg` 会传入 `init`。
-- **返回值**：`[state, dispatch]`，`state` 是当前状态，`dispatch` 用于触发状态更新。
-
-> 💡 核心认知
-> useReducer 的本质是：将状态更新逻辑从组件中剥离，交由纯函数（reducer）集中管理，并通过 React 的调度系统实现高效、可预测的状态流转。
-> 它不是“异步更新”，而是 “同步入队 + 异步调度 + 批量处理” 的精密协作。理解其与 Fiber 架构、Concurrent Rendering 的关联，是掌握现代 React 状态管理的关键。
-
-#### 内部工作机制（基于 Fiber 架构）
 
 `useReducer` 与 `useState` 共享同一套底层机制：它们都存储在 **Fiber 节点** 的 `memoizedState` 属性所指向的 **Hooks 链表** 中。
 
@@ -624,22 +256,6 @@ type Hook = {
 
 - `pending`：指向一个环形链表，每个节点代表一次 `dispatch` 触发的更新（包含 action 和优先级等信息）。
 - `dispatch`：绑定到当前 Fiber 和 Hook 的分发函数。
-
-#### 更新流程
-
-当调用 dispatch(action) 时，会执行以下步骤：
-1. 创建更新对象：将 action 包装成一个更新节点（Update），并附加当前渲染的优先级信息。
-2. 入队：将该更新节点加入对应 Hook 的更新队列（queue.pending 环形链表）。
-3. 调度更新：标记该 Fiber 节点需要更新，请求调度（Scheduler）。
-4. 重新渲染：React 在合适时机（如浏览器空闲）进入渲染阶段，从根节点开始协调。当执行到该函数组件时，会：
-◦ 遍历更新队列，依次将每个 action 传入 reducer，计算出新的状态。
-◦ 将计算后的新状态存入 memoizedState。
-◦ 如果使用了 init 进行惰性初始化，首次渲染时会调用 init(initialArg) 得到初始状态。
-5. 渲染组件：用新状态调用函数组件，生成新的 React 元素树。
-6. 提交阶段：将变化应用到真实 DOM。
-关键点：
-• 多次 dispatch 在同一个事件循环中会被合并（批处理），只触发一次渲染。
-• dispatch 函数本身是稳定的，不会在渲染间改变（除非组件被销毁重建）。
 
 #### 与 useState 的关系
 
@@ -686,61 +302,13 @@ const [state, dispatch] = useReducer(reducer, initialCount, init);
 
 如果需要深入研究，可以查阅 React 源码中 `ReactFiberHooks.js` 中 `useReducer` 的实现，重点关注 `mountReducer` 和 `updateReducer` 两个阶段。
 
-````jsx
-import React,{useReducer,useState} from 'react'
-
-//组件的局部容器 store
-const initialState={
-    num: 0
-};
-// 状态的store 中 action 
-const reducer =function reducer (state,action){
-    state= {...state}
-    switch(action.type){
-            case:'plus':
-              state.num++;
-              break;
-            case: 'minus':
-               state.num--;
-               break;
-            default;
-    }
-    return state;
-}
-
-// action.dispatch 
-const A1= function A1(){
-   let {state,dispatch}=useReducer(reducer,initialState);
-    return <div className="bax">
-    <span >{state.num}</span>
-    <br/>
-        <button onClick={()=>{
-               dispatch({
-                   type: 'plus'
-               }) 
-            }}>增加</button>
-         <button onClick={()=>{
-               dispatch({
-                   type: 'minus'
-               }) 
-            }}>减少</button>
-    </div>
-}
-
-export default A1
-````
+### useReducer+useContext跨组件共享状态
 
 
 
-### useReducer+useContext跨组件共享状态✅
+Reducers 可以让你整合组件的状态更新逻辑。Context 允许你将信息传递给更底层的其他组件。你可以将 Reducers 和 Context 结合使用，来管理复杂屏幕的状态,每种方式都有其适用场景和底层机制,这种模式常被称为“轻量级 Redux”，适用于中小型应用
 
-
-
-> Reducers 可以让你整合组件的状态更新逻辑。Context 允许你将信息传递给更底层的其他组件。你可以将 Reducers 和 Context 结合使用，来管理复杂屏幕的状态,每种方式都有其适用场景和底层机制,这种模式常被称为“轻量级 Redux”，适用于中小型应用
->
-> - **核心哲学**: 状态应尽可能靠近使用它的组件。仅当必要时，才提升或全局化。
->
->   ​                                                                                                        — React 官方设计原则
+**核心哲学**: 状态应尽可能靠近使用它的组件。仅当必要时，才提升或全局化。
 
 核心思想
 
@@ -889,7 +457,7 @@ export default A1
 
 
 
-### Redux 工程化✅
+### Redux 工程化
 
 > 官网： https://cn.redux.js.org/    + tsx 
 >
