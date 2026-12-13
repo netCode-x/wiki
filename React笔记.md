@@ -159,16 +159,13 @@ this.setState({partialState},{callback})
 
 ### useState 	
 
-let [state,setState] = useState(initialValue);   返回一个state,以及更新state 的函数
+let [state,setState] = useState(initialValue)
 
-- state变量存储的是当前状态值
-- setState()变量存储的是修改状态的方法，并且会通知视图更新
+- 在同步中多次调用setState，第一次他会把需要更新 值放在更新队列中，直到函数的上下文执行完毕才统一更新更新队列，并通知视图渲染    
 
-- `useState` 的 **setter（如 `setX`）调用是同步的**，但 **组件重新渲染是异步调度的**。这是 React 精心设计的机制，需精准理解“同步入队”与“异步渲染”的区别
+  在 React 函数组件中，**`useState` 是用来“声明”状态的，而 `setState`（通常你会在代码里命名为 `setXxx`）是用来“更新”状态的**
 
--   也就是说，在同步中多次调用setState，第一次他会把需要更新 值放在更新队列中，直到函数的上下文执行完毕才统一更新更新队列，并通知视图渲染    
-  
-  
+- 惰性初始化： 如果你传入一个函数 `useState(() => compute())`，React 规定：**这个函数只在组件的首次渲染时执行一次**，之后重新渲染就直接拿缓存的结果，  这种写法相当于是将 compute 函数存入 state 中
 
 #### 内部工作机制（基于 Fiber 架构）
 
@@ -197,28 +194,9 @@ function useState(initialValue){
 }
 ```
 
-组件如何也跟随topbar 的主题切换而切换呢？请优化代码并输出结果
-
 #### 同步异步处理
 
-`useState` 的 **setter（如 `setX`）调用是同步的**，但 **组件重新渲染是异步调度的**。这是 React 精心设计的机制，需精准理解“**同步入队**”与“**异步渲染**”的区别：
-
-| 操作                      | 同步/异步  | 说明                                               | 验证方式                                  |
-| :------------------------ | :--------- | :------------------------------------------------- | :---------------------------------------- |
-| **调用 `setX(newValue)`** | ✅ **同步** | 立即将更新推入 React 内部队列，标记 Fiber 需更新   | `console.log('setter executed')` 立即输出 |
-| **当前作用域读取 `x`**    | ❌ **不变** | 函数组件是闭包快照，`x` 仍是本次渲染的旧值         | `setX(2); console.log(x)` 仍输出 1        |
-| **组件重新渲染**          | ⏳ **异步** | 由 Scheduler 在微任务/宏任务中调度（受批处理影响） | `useEffect` 中才能看到新值                |
-| **DOM 更新完成**          | ⏳ **异步** | 渲染后协调 Virtual DOM → 提交真实 DOM              | `useEffect` 执行时 DOM 已更新             |
-
- 与类组件 `setState` 对比
-
-| 特性                       | `useState`setter         | `this.setState`(类组件)             |
-| :------------------------- | :----------------------- | :---------------------------------- |
-| **调用行为**               | 同步入队                 | 同步入队                            |
-| **当前 state 读取**        | 闭包快照（不变）         | `this.state` 仍为旧值（需回调获取） |
-| **对象更新**               | ❌ 不合并（需手动展开）   | ✅ 浅合并                            |
-| **批处理范围 (React 18+)** | 所有上下文               | 所有上下文                          |
-| **获取新值方式**           | `useEffect` / 函数式更新 | 回调函数 / `componentDidUpdate`     |
+`useState` 的 **setter（如 `setX`）调用是同步的**，但 **组件重新渲染是异步的**。这是 React 精心设计的机制，需精准理解“**同步入队**”与“**异步渲染**”的区别：
 
 1. **`setX` 本身是同步操作**：立即入队，无延迟
 2. **“异步感”来源**：
@@ -302,13 +280,109 @@ const [state, dispatch] = useReducer(reducer, initialCount, init);
 
 如果需要深入研究，可以查阅 React 源码中 `ReactFiberHooks.js` 中 `useReducer` 的实现，重点关注 `mountReducer` 和 `updateReducer` 两个阶段。
 
+
+
+### useMemo
+
+用于**缓存计算结果**，仅在依赖项发生变化时重新计算。避免在每次渲染时都执行昂贵的运算 
+
+第一次渲染的时候，callback 会执行，后期只有 依赖发生变化，callback 才会再执行，每一次把callback 执行的返回结果赋值给 xxx
+
+**代码形如：** `useMemo(() => calculate(a, b), [])`
+
+- 第二个参数不写： **完全失效**。React 每次渲染组件时，都会**重新执行一遍**里面的计算函数，并返回新的结果
+- 假设为空数组 `[]` ： **只在组件首次挂载（Mount）时执行一次**。无论后续组件因为什么原因重新渲染（State 改变、Props 改变），这个 `useMemo` 都不会再计算，**死死地返回第一次算出来的值**、
+- 假设是一个固定值： **效果和 `[]` 完全一模一样**。永远只执行一次，永远返回旧值
+
+
+
+### useEffect
+
+**`useEffect` 用来处理那些“不属于渲染 UI，但必须在渲染后执行”的操作**
+
+1. ### 发送网络请求（获取数据）
+
+2. ### 事件监听与清理（防内存泄漏）
+
+3. ### 操作 DOM 或引入第三方库
+
+4. ### 依赖联动（数据推导/计算）
+
+看到 `useEffect`，你就想：**“等这轮 UI 渲染完，我需要去外界（网络、DOM、事件、定时器）做点什么？”** 如果做完需要擦屁股，记得写 `return` 清理函数
+
+**代码形如：** `useEffect(() => calculate(a, b), [])`
+
+| 依赖数组形式                               | 执行时机                         | 常见场景                                  |
+| :----------------------------------------- | :------------------------------- | :---------------------------------------- |
+| **无依赖数组** `useEffect(() => {})`       | 每次渲染后都会执行               | 极少用，通常是调试。每次 render 都会跑    |
+| **空数组** `useEffect(() => {}, [])`       | 仅首次挂载执行一次               | 初始化请求、绑定全局事件、初始化第三方库  |
+| **有依赖项** `useEffect(() => {}, [a, b])` | 首次挂载 + `a` 或 `b` 变化时执行 | 数据联动、监听特定的 props 变化并做出响应 |
+
+- useEffect(callback，[]): 但设置空数组, **模拟 `componentDidMount`** 
+
+  ```tsx
+  useEffect(() => {
+    return () => {
+      // 清理（模拟 componentWillUnmount）
+    };
+  }, []);
+  ```
+
+  - callback 中，获取的都是最新状态值
+
+- useEffect(callback，[num]):设置了动态依赖, 只有依赖变化才执行，**模拟 `componentDidUpdate`**
+
+  ````tsx
+  useEffect(() => {
+    // 每次 count 变化后执行 callback
+  }, [count]);
+  ````
+
+  - 当依赖的状态值，或多个状态值中 的一个发生改变，也会触发callback 执行，依赖的状态如果没有改变，组件更新的时候callback 不会执行
+
+    
+
+- useEffect(callback，[num]): 在 `useEffect` 的返回函数中执行清理工作     模拟 `componentWillUnmount`
+
+  ```tsx
+  useEffect(() => {
+    const subscription = props.source.subscribe();
+    return () => {
+      subscription.unsubscribe(); // 组件卸载时调用
+    };
+  }, [props.source]);
+  ```
+
+- ### `useLayoutEffect`
+
+  与 `useEffect` 类似，但它在 DOM 变更后**同步**调用，适合读取布局或触发重绘（类似 `componentDidMount` 和 `componentDidUpdate` 的同步版本）
+
+ Hooks 与类组件生命周期精准对照表
+
+| 类组件生命周期            | 函数组件实现方式                         | 关键说明                   |
+| :------------------------ | :--------------------------------------- | :------------------------- |
+| `constructor`             | `useState(() => ...)`                    | 惰性初始化，避免重复计算   |
+| `render`                  | **整个函数体**                           | 每次渲染重新执行（纯函数） |
+| `componentDidMount`       | `useEffect(() => { ... }, [])`           | 依赖空数组，仅挂载后执行   |
+| `componentDidUpdate`      | `useEffect(() => { ... }, [dep])`        | 依赖变化时执行（含首次）   |
+| `componentWillUnmount`    | `useEffect(() => () => { cleanup }, [])` | 返回清理函数               |
+| `shouldComponentUpdate`   | `React.memo(Comp, compare)`              | 浅比较 props，避免重渲染   |
+| `getSnapshotBeforeUpdate` | `useLayoutEffect`                        | 读取 DOM 布局前状态        |
+| `componentDidCatch`       | ❌ **必须用类组件**                       | 函数组件无法实现错误边界   |
+
+
+
 ### useReducer+useContext跨组件共享状态
 
-
-
-Reducers 可以让你整合组件的状态更新逻辑。Context 允许你将信息传递给更底层的其他组件。你可以将 Reducers 和 Context 结合使用，来管理复杂屏幕的状态,每种方式都有其适用场景和底层机制,这种模式常被称为“轻量级 Redux”，适用于中小型应用
+Reducers 可以让你整合组件的状态更新逻辑。Context 允许你将信息传递给更底层的其他组件。你可以结合使用，来管理复杂屏幕的状态,这种模式常被称为“轻量级 Redux”，适用于中小型应用
 
 **核心哲学**: 状态应尽可能靠近使用它的组件。仅当必要时，才提升或全局化。
+
+步骤： 
+
+1. *createContext*  函数 创建 Xxxcontext
+2. <ThemeContext.Provider value ={} > 进行数据传递 
+3. 子组件通过*useContext*(ThemeContext) 使用父组件传递的数据
 
 核心思想
 
@@ -370,19 +444,16 @@ Reducers 可以让你整合组件的状态更新逻辑。Context 允许你将信
          <CountDispatchContext.Provider value={dispatch}>
            <div>
              <h1>跨组件状态共享示例</h1>
-             				 	<CounterDisplay />
+             <CounterDisplay />
              <CounterButtons />
            </div>
          </CountDispatchContext.Provider>
        </CountStateContext.Provider>
      );
    }
-   
    export default App;
    ```
-
    
-
 4. #### 在子组件中通过 useContext 消费状态和 dispatch
 
    - ####     (**显示组件**：只读取状态，不触发更新。)
@@ -390,25 +461,22 @@ Reducers 可以让你整合组件的状态更新逻辑。Context 允许你将信
    ```tsx
    // CounterDisplay.js
    import React, { useContext } from 'react';
-   
    import { CountStateContext } from './store';
    
-   function CounterDisplay() {
+   export default function CounterDisplay() {
      const state = useContext(CountStateContext);
      return <p>当前计数：{state.count}</p>;
    }
-   
-   export default CounterDisplay;
    ```
-
+   
    -  （    **操作组件**：只获取 `dispatch` 函数，用于触发更新 ）
-
+   
    ```tsx
    // CounterButtons.js
    import React, { useContext } from 'react';
    import { CountDispatchContext } from './store';
    
-   function CounterButtons() {
+   export default function CounterButtons() {
      const dispatch = useContext(CountDispatchContext);
    
      return (
@@ -418,24 +486,23 @@ Reducers 可以让你整合组件的状态更新逻辑。Context 允许你将信
        </div>
      );
    }
-   
-   export default CounterButtons;
    ```
+   
 
-   ### 工作原理剖析
+#### 工作原理剖析
 
-   1. **Context 的创建**：`React.createContext()` 生成两个独立 Context 对象，它们各自包含 `Provider` 和 `Consumer`。在底层，每个 Context 对象对应 Fiber 节点上的一个 context 依赖记录。
-   2. **Provider 注入**：`App` 组件渲染时，通过 `CountStateContext.Provider` 和 `CountDispatchContext.Provider` 将 `state` 和 `dispatch` 注入到组件树中。这些值会存储在 Fiber 节点关联的 `context` 结构中。
-   3. **消费机制**：
-      - 当 `CounterDisplay` 调用 `useContext(CountStateContext)`，React 会向上查找最近的 `CountStateContext.Provider`，获取其 `value`（即当前 `state`）。
-      - 同样，`CounterButtons` 通过 `useContext(CountDispatchContext)` 获取 `dispatch`。
-   4. **更新流程**：
-      - 点击按钮 → 调用 `dispatch({ type: 'increment' })`。
-      - `useReducer` 内部将 action 加入更新队列，并调度重新渲染。
-      - `App` 组件重新执行，`useReducer` 返回新的 `state`。
-      - 由于 `state` 变化，`CountStateContext.Provider` 的 `value` 发生变化，React 会标记所有**消费了 `CountStateContext` 的组件**（即 `CounterDisplay`）为“需要更新”。
-      - 这些组件随后重新渲染，获取最新的 `state.count`。
-      - 注意：`CountDispatchContext.Provider` 的 `value`（即 `dispatch` 函数）在组件生命周期内**稳定不变**，因此消费它的组件（`CounterButtons`）不会因为状态变化而重新渲染。这就是我们将 `state` 和 `dispatch` 分开传递带来的性能优化。
+1. **Context 的创建**：`React.createContext()` 生成两个独立 Context 对象，它们各自包含 `Provider` 和 `Consumer`。在底层，每个 Context 对象对应 Fiber 节点上的一个 context 依赖记录。
+2. **Provider 注入**：`App` 组件渲染时，通过 `CountStateContext.Provider` 和 `CountDispatchContext.Provider` 将 `state` 和 `dispatch` 注入到组件树中。这些值会存储在 Fiber 节点关联的 `context` 结构中。
+3. **消费机制**：
+   - 当 `CounterDisplay` 调用 `useContext(CountStateContext)`，React 会向上查找最近的 `CountStateContext.Provider`，获取其 `value`（即当前 `state`）。
+   - 同样，`CounterButtons` 通过 `useContext(CountDispatchContext)` 获取 `dispatch`。
+4. **更新流程**：
+   - 点击按钮 → 调用 `dispatch({ type: 'increment' })`。
+   - `useReducer` 内部将 action 加入更新队列，并调度重新渲染。
+   - `App` 组件重新执行，`useReducer` 返回新的 `state`。
+   - 由于 `state` 变化，`CountStateContext.Provider` 的 `value` 发生变化，React 会标记所有**消费了 `CountStateContext` 的组件**（即 `CounterDisplay`）为“需要更新”。
+   - 这些组件随后重新渲染，获取最新的 `state.count`。
+   - 注意：`CountDispatchContext.Provider` 的 `value`（即 `dispatch` 函数）在组件生命周期内**稳定不变**，因此消费它的组件（`CounterButtons`）不会因为状态变化而重新渲染。这就是我们将 `state` 和 `dispatch` 分开传递带来的性能优化。
 
 #### 性能优化建议
 
@@ -457,7 +524,7 @@ Reducers 可以让你整合组件的状态更新逻辑。Context 允许你将信
 
 
 
-### Redux 工程化
+## Redux 工程化
 
 > 官网： https://cn.redux.js.org/    + tsx 
 >
@@ -1415,129 +1482,6 @@ export function Counter() {
 }
 ```
 
-
-
-
-
-
-
-
-
-## React 生命周期
-
-> **React 组件生命周期是指组件从创建、渲染、更新到卸载的整个过程**。在 React 的不同版本中，生命周期 API 有所变化，但核心概念一致。下面分**类组件**和**函数组件**两部分介绍。
-
-### 类组件生命周期
-
-#### React 16.3 之前（旧版）
-
-- **挂载阶段**
-  - `constructor(props)`：初始化 state、绑定方法。
-  - `componentWillMount()`（已废弃）：在渲染前调用，服务端渲染会调用。
-  - `render()`：必须，返回 JSX。
-  - `componentDidMount()`：组件挂载后调用（DOM 已存在），适合做数据请求、订阅、操作 DOM。
-
-- **更新阶段**（由 props 或 state 变化触发）
-  - `componentWillReceiveProps(nextProps)`（已废弃）：当 props 改变时调用，用于根据新 props 更新 state。
-  - `shouldComponentUpdate(nextProps, nextState)`：返回布尔值决定是否重新渲染，可用于性能优化。
-  - `componentWillUpdate(nextProps, nextState)`（已废弃）：渲染前调用，不能在此调用 `setState`。
-  - `render()`：重新渲染。
-  - `componentDidUpdate(prevProps, prevState)`：更新后调用，可操作 DOM 或发起网络请求。
-
-- **卸载阶段**
-  - `componentWillUnmount()`：组件卸载前调用，用于清除定时器、取消订阅等清理工作。
-- **错误处理**
-  - `componentDidCatch(error, info)`：捕获子组件错误，实现错误边界。
-
-####  React16.3+废弃部分生命周期,引入新方法
-
-React 16.3 废弃了 `componentWillMount`、`componentWillReceiveProps`、`componentWillUpdate`，并引入了两个静态方法：
-
-- **`static getDerivedStateFromProps(props, state)`**
-  在 render 前调用（挂载和更新时都会），返回对象更新 state 或返回 null。用于根据 props 派生 state。
-- **`getSnapshotBeforeUpdate(prevProps, prevState)`**
-  在最近一次渲染输出（提交到 DOM 之前）调用，返回值作为 `componentDidUpdate` 的第三个参数，用于捕获 DOM 信息（如滚动位置）。
-
-新版生命周期顺序：
-
-- **挂载**
-  `constructor` → `getDerivedStateFromProps` → `render` → `componentDidMount`
-- **更新**
-  `getDerivedStateFromProps` → `shouldComponentUpdate` → `render` → `getSnapshotBeforeUpdate` → `componentDidUpdate`
-- **卸载**
-  `componentWillUnmount`
-
-## useEffect
-
-> `useEffect` 是最常用的副作用 Hook，可以模拟挂载、更新和卸载。它让函数组件能够执行在渲染过程之外的操作 ,**可以看作是[componentDidMount]、`componentDidUpdate`和[componentWillUnmount]这三个类组件生命周期方法的组合**，通过控制第二个**依赖数组参数**来决定执行时机
-
-作用：
-
-1. **触发数据请求**
-2. **清理副作用**
-3. 将请求逻辑放在 `useEffect` 中，遵循 React 函数组件的标准模式：渲染 → 副作用 → 更新状态 → 重新渲染
-
-- **空依赖 `[]`** → 仅挂载/卸载时执行（模拟 componentDidMount /  componentWillUnmount）
-- **无依赖** → 每次渲染后执行（慎用！易导致性能问题）
-- **依赖变化** → 精确控制更新时机  模拟 `componentDidUpdate`
-
-- useEffect(callback，[]): （设置了空数组）但没设置依赖 , **模拟 `componentDidMount`** 
-
-  ```tsx
-  useEffect(() => {
-    return () => {
-      // 清理（模拟 componentWillUnmount）
-    };
-  }, []);
-  ```
-  
-  - 第二个参数传空数组 `[]`，副作用只会在首次渲染后执行一次
-  
-  - **只有第一次渲染完成后，才会执行callback** ，等价于 componentDidMount ，每一次视图更新完毕后，callback 不再执行
-  - callback 中，获取的都是最新状态值
-  
-- useEffect(callback，[num]): (每次渲染后执行) 设置了依赖, 只有依赖变化才执行，**模拟 `componentDidUpdate`**
-
-  ````tsx
-  useEffect(() => {
-    // 每次 count 变化后执行 callback
-  }, [count]);
-  ````
-
-  - 数组当中还可以放多个状态值，**第一次渲染完毕后**，执行callback，
-  - 当依赖的状态值，或多个状态值中 的一个发生改变，也会触发callback 执行，依赖的状态如果没有改变，组件更新的时候callback 不会执行
-  - 如果 callback 返回了一个小函数，那么，该小函数会在第一次渲染完毕后把组件释放的时候把上一次返回的小函数执行
-
--  useEffect(callback，[num]): 在 `useEffect` 的返回函数中执行清理工作     模拟 `componentWillUnmount`
-
-  ```tsx
-  useEffect(() => {
-    const subscription = props.source.subscribe();
-    return () => {
-      subscription.unsubscribe(); // 组件卸载时调用
-    };
-  }, [props.source]);
-  ```
-  
-- ### `useLayoutEffect`
-
-  与 `useEffect` 类似，但它在 DOM 变更后**同步**调用，适合读取布局或触发重绘（类似 `componentDidMount` 和 `componentDidUpdate` 的同步版本）
-
-
-
-📊 Hooks 与类组件生命周期精准对照表
-
-| 类组件生命周期            | 函数组件实现方式                         | 关键说明                   |
-| :------------------------ | :--------------------------------------- | :------------------------- |
-| `constructor`             | `useState(() => ...)`                    | 惰性初始化，避免重复计算   |
-| `render`                  | **整个函数体**                           | 每次渲染重新执行（纯函数） |
-| `componentDidMount`       | `useEffect(() => { ... }, [])`           | 依赖空数组，仅挂载后执行   |
-| `componentDidUpdate`      | `useEffect(() => { ... }, [dep])`        | 依赖变化时执行（含首次）   |
-| `componentWillUnmount`    | `useEffect(() => () => { cleanup }, [])` | 返回清理函数               |
-| `shouldComponentUpdate`   | `React.memo(Comp, compare)`              | 浅比较 props，避免重渲染   |
-| `getSnapshotBeforeUpdate` | `useLayoutEffect`                        | 读取 DOM 布局前状态        |
-| `componentDidCatch`       | ❌ **必须用类组件**                       | 函数组件无法实现错误边界   |
-
 ## uselayoutEffect  和 useEffect 的细节
 
 - useEffect 必须在函数的最外层上下文中调用，不能把其嵌入到条件判断、循环等操作语句中
@@ -1607,24 +1551,6 @@ ref 的使用方式：
 
 - 当调用的时函数的类子组件时： 直接在函数父组件中 加入ref={子组件的变量或者属性} 即可获取对应 的子租价的属性和值
 
-  
-
-## useMemo
-
-> 用于**缓存计算结果**，仅在依赖项发生变化时重新计算。避免在每次渲染时都执行昂贵的运算
-
-useMemo（callback,[依赖变量]）
-
-- 第一次渲染的时候，callback 会执行，后期只有 依赖发生变化，callback 才会再执行，每一次把callback 执行的返回结果赋值给 xxx
-- useMemo 具备缓存效果，在依赖的状态值没有改变，callback 没有 触发执行的时候，xx 获取的是上一次计算出来的结果（计算缓存）
-  - ​    作用：是一个优化的Hook 函数， 如果函数组件中，有消耗性能、时间的计算操作，则尽可能的使用useMemo 缓存起来设置对应的依赖
-
-| 特性         | `useMemo`                              | `useCallback`                                       |
-| :----------- | :------------------------------------- | :-------------------------------------------------- |
-| **返回值**   | 缓存的**任何值**（对象、数组、数字等） | 缓存的**函数**                                      |
-| **语法**     | `useMemo(() => value, deps)`           | `useCallback(fn, deps)`                             |
-| **等价关系** | -                                      | `useCallback(fn, deps)` ≈ `useMemo(() => fn, deps)` |
-| **使用场景** | 缓存昂贵计算结果                       | 缓存函数引用                                        |
 
 ## usecallback
 
@@ -1645,52 +1571,6 @@ useCallback不能乱用，并不是所有的组件内部的函数，都要其处
   - 第一条：传递的 子组件的属性（函数），每一次需要是相同的堆内存地址（是一致的），基于useCallback 处理
   - 第二条：在子组件内部也要做一个处理，验证父组件传递的属性是否发生改变，如果没有改变，则让子组件不能更新，有变化才需要更新，继承React.PureComponent 即可（shouldCompnentUpdate中对新老属性做了浅比较）  （该方法属于类组件）  
   -  第三条：如果是函数组件，那么则是基于React.memo 函数，对新老传递的属性做比较，如果不一致，则执行函数组件，如果一致，则不让子组件更新  
-
-
-
-
-
-## useState	
-
-- `useState` 的 **setter（如 `setX`）调用是同步的**，但 **组件重新渲染是异步调度的**。这是 React 精心设计的机制，需精准理解“同步入队”与“异步渲染”的区别
-
-  -   也就是说，在同步中多次调用setState，第一次他会把需要更新 值放在更新队列中，直到函数的上下文执行完毕才统一更新更新队列，并通知视图渲染    
-
-  -     可以使用flusySync（）强制 更新当前更新队列
-
-- `setState` 同步入队，异步渲染；当前闭包中的 state 是快照，函数式更新是获取最新值的正确方式。
-
-React Hooks 通过 **Fiber 节点的单向链表**按调用顺序存储 Hook 对象，每个 Hook 维护自己的状态和更新队列，由 **Scheduler** 统一调度实现批量更新，从而将状态管理与组件实例解耦。
-
-**关键点**：Hooks 的调用顺序必须稳定，否则会导致状态错乱（这也是为什么不能在条件、循环中调用 Hooks）。
-
-基本源码原理如下代码： 
-
-```js
-var _state;
-function useState(initialValue){
-    if(typeof  _state === "undefined") _state = initialValue;
-    var setState=function setState(value){
-        _state=value;
-    };
-    return [_state,setState];
-}
-```
-
-- 执行setState方法的时候，传递的是啥，就把状态“整体”改为啥值，并不会象类组件中的this.setState 一样，支持部分状态的更新
-  -   处理办法就是，将存储的值进行解构出来 
-
-🆚 与类组件 `setState` 对比
-
-| 特性                       | `useState`setter         | `this.setState`(类组件)             |
-| :------------------------- | :----------------------- | :---------------------------------- |
-| **调用行为**               | 同步入队                 | 同步入队                            |
-| **当前 state 读取**        | 闭包快照（不变）         | `this.state` 仍为旧值（需回调获取） |
-| **对象更新**               | ❌ 不合并（需手动展开）   | ✅ 浅合并                            |
-| **批处理范围 (React 18+)** | 所有上下文               | 所有上下文                          |
-| **获取新值方式**           | `useEffect` / 函数式更新 | 回调函数 / `componentDidUpdate`     |
-
-
 
 
 ## useRef 
@@ -1905,13 +1785,11 @@ root.addEventListener('click', (ev) => {
 
 ## 基本方案
 
-> 组件之间将多个组件合并在一个组件中时，其组件内的各个样式会混乱所以需要样式的私有化处理
->
 > - 一般使用最多的是CSS Modules 的样式对象  **Xxx.modules.scss （推荐）**
 
 - **内联样式**： 内联样式就是jsx 元素中，直接定义行内的样式 style={{……..}}
 
-- **css  modules （推荐）**:  css 的规则是全局的，任何一个样式规则，都对整个页面有效，产生局部作用域的唯一方法，就是使用一个独一无二的class 名字，这就是css module 的做法， CSS Modules 的核心设计是**局部作用域** ，
+- **css  modules （推荐）**: 产生局部作用域的唯一方法， CSS Modules 的核心设计是**局部作用域** ，
   
   - **名称一般为： xxx.module.scss文件**，那么，导出该样式必须赋予一个对象，使用  **styles.xxx** 调用对应样式即可   
   - 全局样式；加入 :global(.clearfix),使用global 包裹起来。这样样式就 不经过编译了
@@ -2004,10 +1882,7 @@ render(<App />, document.getElementById('root'))
 
 ## Hoc 高阶组件处理
 
-- **高阶组件**就是一个函数，它接收一个组件作为参数，返回一个新组件 ,
-
-  ### 1. 作用
-
+- **高阶组件**就是一个函数，它接收一个组件作为参数，返回一个新组件 
   - **复用组件逻辑**：比如权限校验、日志埋点、数据获取、样式包装等。
   - **横切关注点**：把多个组件共用的逻辑抽离出来，不污染原组件。
 
@@ -2073,12 +1948,10 @@ export default ProxyComponent (Menu);
 
 # 类的装饰器
 
-> 类的装饰器在类声明之前被声明，可以用来监视，修改或者替换类的定义
->
 > 引入插件支持该语法（webpack 中的babel 支持装饰器）
 >
 > - yarn add @babel/plugin-proposal-class-properties @babel/plugin-proposal-decorators
-> - 修改bable配置项
+>- 修改bable配置项
 > - yarn add roadhog: 2.5.0-beta.1   解决bable语法包和插件之间的兼容性问题
 
 **在package.json 配置**
