@@ -1604,14 +1604,57 @@ useCallback不能乱用，并不是所有的组件内部的函数，都要其处
    
      
 
+## userParam
 
+`useParams` 是 React Router（v5.1+ 及 v6）提供的一个核心 Hook。它的作用非常纯粹：**用来获取当前 URL 路径中匹配到的动态路由参数**
 
+<Route path="/product/:id" element={<ProductDetail />} />
 
+```tsx
+const { id } = useParams(); 
+```
 
+`useParams` 就是一个**提取路由路径上动态变量的快递员**。
+**使用铁律**：路由必须有 `:xxx` 占位 -> 用 `useParams` 取出字符串 -> 结合 `useEffect` 监听它的变化去获取数据
 
+`useParams` 和 `useSearchParams` 都是 React Router 用来获取 URL 数据的 Hook，但它们**取数据的位置、用途和修改方式**有本质的区别。
 
+一句话总结：
 
+- **`useParams`** 拿的是**路径参数（Path Params）**，用来确定“**你是谁**”（比如商品 ID）。
+- **`useSearchParams`** 拿的是**查询参数（Query Params）**，用来确定“**你要怎么展示**”（比如分页、排序、搜索词）
 
+```
+/product/123?tab=reviews&page=2
+```
+
+- **`useParams` 负责 `123`** （也就是 `/product/:id` 中的 `:id` 匹配到的值）。
+- **`useSearchParams` 负责 `?tab=reviews&page=2`** （问号后面的所有键值对）
+
+## uselocation
+
+- 绝技 1：接收隐式传参（`location.state`）—— 最重要,只有 `useLocation` 能读取 `navigate` 跳转时携带的 `state` 数据
+
+```tsx
+// 跳转时
+navigate('/detail', { state: { from: 'list', scrollY: 500 } });
+
+// 读取时
+const location = useLocation();
+const { from, scrollY } = location.state || {}; // 只能用它拿！
+```
+
+- 绝技 2：全局路由变化监听（打点、滚动复位）
+
+- 绝技 3：获取 Hash 值（锚点定位）
+
+如果你的 URL 是 `#comments`，只有 `useLocation` 能拿到 `location.hash`，用于实现页面内的锚点滚动
+
+**一句话选型建议**：
+
+- 拿 ID 取详情 👉 `useParams`
+- 做分页、搜索、筛选（需要改变 URL）👉 `useSearchParams`
+- 隐式传数据、监听全局路由变化、拿 Hash 👉 `useLocation`
 
 # 合成事件
 
@@ -2371,9 +2414,7 @@ export default withRouter(HomeHead);
 
 # 路由管理v6 
 
-> v6（**v6.21.1**）中
-> -  移除switch 、(redirect   —–> 代替方案：Navigate) 以及 (withRouter —–> 代替方案：自己写一个)
-> -  v6 中，路由的包裹依次是  **<BrowserRouter>（Router）> <Routes> > <Route>**
+v6（**v6.21.1**）中，路由的包裹依次是  **<BrowserRouter>（Router）> <Routes> > <Route>**
 
 一般路由管理
 
@@ -2384,8 +2425,7 @@ import About from '../view/About'
 import {BrowserRouter ,Routes,Route，Navigate} from "react-router-dom";
 
 一般路由配置： 
-
-const BaseRouter =()=>(
+export default const BaseRouter =()=>(
     <BrowserRouter>
       <Routes>
           <Route path="/" element={<App />}>
@@ -2396,113 +2436,100 @@ const BaseRouter =()=>(
       </Routes>
     </BrowserRouter>
 )
-export default BaseRoute
 ```
-
-
 
 ## 路由表统一管理
 
-> 在react-router-dom v6中，路由都是基于<Route> 匹配渲染，当把它写成一个数组的形式时，这个时候我们有两种方式可以将数组进行基于 ==<Route>== 标签的渲染  ：
+v6中，路由都是基于<Route> 匹配渲染，当把它写成一个数组的形式时，这个时候我们有两种方式可以将数组进行基于 <Route>标签进行渲染  ：
 
 1.  #### 第一种方式：使用Hook函数
 
-   -   ==使用 useRoutes== ，它**必须**在 **Router 上下文（如 `<BrowserRouter>`）内部**调用，并且**返回一个可渲染的 React 元素（或 null）**，你需要**直接把它放在 JSX 中 return 出去**
+   使用 useRoutes，它**必须**在 **Router 上下文（如 `<BrowserRouter>`）内部**调用，并且**返回一个可渲染的 React 元素（或 null）**，你需要**直接把它放在 JSX 中 return 出去**
 
-     -   定义路由数组
+   
 
-         ```tsx
-         import { Navigate } from "react-router";
-         import { lazy } from "react";
-         
-         const withSuspense = (Component: LazyExoticComponent<ComponentType>) => (
-             <Suspense fallback={<div>Loading。。。</div>}>
-                 <Component/>
-             </Suspense>
-         )
-         
-         
-         const MainLayout = lazy(() => import("@/pages/page1.tsx"));
-         // 注意顺序：精确匹配的 "/" 在前，通配符 "*" 在后
-         const Aroutes = [
-           {
-             path: "/",
-             element: <MainLayout />,
-           },
-           {
-             path: "*",
-             element: <Navigate to="/" replace />,
-           },
-         ];
-         
-         export default Aroutes;
-         ```
+   定义路由数组
+   
+   ```tsx
+   import { Navigate } from "react-router";
+   import { lazy } from "react";
+   
+   const withSuspense = (Component: LazyExoticComponent<ComponentType>) => (
+       <Suspense fallback={<div>Loading。。。</div>}>
+           <Component/>
+       </Suspense>
+   )
+   const MainLayout = lazy(() => import("@/pages/page1.tsx"));
+   // 注意顺序：精确匹配的 "/" 在前，通配符 "*" 在后
+   export default const Aroutes = [
+     {
+       path: "/",
+       element: <MainLayout />,
+     },
+     {
+       path: "*",
+       element: <Navigate to="/" replace />,
+     },
+   ]; 
+   ```
+   
+   - 在App 组件中 使用useRoutes
 
-     - 在App 组件中 使用useRoutes
-
-       ```tsx
-       import { useRoutes } from "react-router-dom";
-       import Aroutes from "./routes";
-       import { Suspense } from "react";
-       
-       function App() {
-         // ✅ 调用钩子，获取匹配当前 URL 的元素
-         const outlet = useRoutes(Aroutes);
-       
-         // ✅ 直接渲染 outlet，并包裹 Suspense（因为里面有 lazy 组件）
-         return <Suspense fallback={<div>Loading...</div>}>{outlet}</Suspense>;
-       }
-       
-       export default App;
-       ```
-
-     - 在入口 文件（main.tsx）中使用Router 包裹 App
-
-       ```tsx
-       import React from "react";
-       import ReactDOM from "react-dom/client";
-       import { BrowserRouter } from "react-router-dom";
-       import App from "./App";
-       
-       ReactDOM.createRoot(document.getElementById("root")!).render(
-         <BrowserRouter>
-           <App />
-         </BrowserRouter>
-       );
-       ```
-
-   - ==使用 createBrowserRouter + RouterProvider==，这种方式下，你定义的是**路由对象数组**，然后交给 `createBrowserRouter` 生成 router 实例，再用 `<RouterProvider>` 渲染
-
-     -   在入口文件中
-
-       ```tsx
-       import { RouterProvider } from "react-router-dom";
-       import routes from "./routes";
-       
-       const router = createBrowserRouter(routes); // 注意这里接收数组 routes
-       
-       ReactDOM.createRoot(document.getElementById("root")!).render(
-         <RouterProvider router={router} /> // 传入 router 实例
-       );
-       ```
-
+     ```tsx
+     import { useRoutes } from "react-router-dom";
+     import Aroutes from "./routes";
+     import { Suspense } from "react";
      
-
-   - 当路由数组对象中 包含了 子路由时 （父子路由），就需要使用到了import { Outlet } from "react-router-dom" 
-
-     >  在哪个组件内部包含了子组件路由，{Outlet} 就在该父组件内
-
-     | 情况                                        | 是否使用 `<Outlet />` |
-     | :------------------------------------------ | :-------------------- |
-     | 有公共布局（如后台管理、商城首页头部+底部） | **必须用**            |
-     | 所有页面完全独立，无共享 UI 元素            | **不需要**            |
-
+     export default function App() {
+       // ✅ 调用钩子，获取匹配当前 URL 的元素
+       const outlet = useRoutes(Aroutes);
+     
+       // ✅ 直接渲染 outlet，并包裹 Suspense（因为里面有 lazy 组件）
+       return <Suspense fallback={<div>Loading...</div>}>{outlet}</Suspense>;
+     }
+     ```
    
-
-   两种方式的对比（帮助选择）
-
+   - 在入口 文件（main.tsx）中使用Router 包裹 App
    
+     ```tsx
+     import React from "react";
+     import ReactDOM from "react-dom/client";
+     import { BrowserRouter } from "react-router-dom";
+     import App from "./App";
+     
+     ReactDOM.createRoot(document.getElementById("root")!).render(
+       <BrowserRouter>
+         <App />
+       </BrowserRouter>
+     );
+     ```
+   
+   使用 createBrowserRouter + RouterProvider，这种方式下，你定义的是**路由对象数组**，然后交给 `createBrowserRouter` 生成 router 实例，再用 `<RouterProvider>` 渲染
+   
+   -   在入口文件中
 
+     ```tsx
+     import { RouterProvider } from "react-router-dom";
+     import routes from "./routes";
+     
+     const router = createBrowserRouter(routes); // 注意这里接收数组 routes
+     
+     ReactDOM.createRoot(document.getElementById("root")!).render(
+       <RouterProvider router={router} /> // 传入 router 实例
+     );
+     ```
+   
+   当路由数组对象中 包含了 子路由时 （父子路由），就需要使用到了import { Outlet } from "react-router-dom"
+   
+   >  在哪个组件内部包含了子组件路由，{Outlet} 就在该父组件内
+
+   | 情况                                        | 是否使用 `<Outlet />` |
+   | :------------------------------------------ | :-------------------- |
+   | 有公共布局（如后台管理、商城首页头部+底部） | **必须用**            |
+   | 所有页面完全独立，无共享 UI 元素            | **不需要**            |
+   
+   
+   
    | 特点                   | 方式一（`useRoutes`）                       | 方式二（`RouterProvider`）                                   |
    | :--------------------- | :------------------------------------------ | :----------------------------------------------------------- |
    | 需要 `<BrowserRouter>` | 是                                          | 否                                                           |
@@ -2510,12 +2537,6 @@ export default BaseRoute
    | 渲染位置               | 在组件 JSX 中渲染 `useRoutes` 返回值        | 根节点渲染 `<RouterProvider>`                                |
    | 懒加载 Suspense        | 可在组件外统一包裹，或在路由 element 里包裹 | 必须在每个路由的 `element` 里包裹（或在 `RouterProvider` 外层包裹，但不推荐） |
    | 适合场景               | 需要动态路由或嵌套路由时更灵活              | 静态路由、代码分隔更清晰                                     |
-
-
-
-2. 第二种方式：将该导出的数组 Aroutes 通过 map 遍历组建 成 <Route> 渲染格式
-
-3. 路由懒加载： 
 
 ## 跳转和传参和重定向
 
@@ -2541,8 +2562,6 @@ export default BaseRoute
      <Link / NavLink  to="/a"> 点击跳转路由
      ```
 
-
-
 在react-router-dom v6中，虽然基于<Route> 匹配渲染，但是不会基于属性将 history、location、match传递给组件，想获取相关的信息，我们只能基于Route-Hook 函数处理
   + 首先确保，需要使用Hook 的组件，是在Router （HashRouter or  BrowserRouter）内部包着的
 
@@ -2554,19 +2573,15 @@ export default BaseRoute
      
      在 react-router-dom v6 中，常用的路由 Hook函数:
      
-         + useNavigate -> 代替 v5 中的 useHistory：实现编程式导航
-         + useLocation（v5 中也有）：获取 location 对象信息 pathname/search/state....用于在函数组件中安全、响应
-         式地访问当前路由信息。useLocation 是 React Router 的“路由信息监听器”，让你在组件中安全读取当前路由状态，并自动响应 URL 变化，是构建动态路由交互的关键工具
-         
-         + useSearchParams（新增的）：获取问号传递参点信息，获取结果是一个 URLSearchParams 对象
-         + useParams（v5 中也有）：获取路径参数匹配的信息
-         + useMatch (pathname) -> 代替 v5 中的 useRouteMatch（v5 中的这个 Hook 很有用，可以基于 params 获取路径参数匹配的信息；但在 v6 中，这个 Hook 需要我们自己传递地址，而且 params 中也不能获取匹配的信息，用得比较少了！！
-
-
-
-
-
-
+     ```markdown
+     + useNavigate -> 代替 v5 中的 useHistory：实现编程式导航
+     + useLocation（v5 中也有）：获取 location 对象信息 pathname/search/state....用于在函数组件中安全、响应
+     式地访问当前路由信息。useLocation 是 React Router 的“路由信息监听器”，让你在组件中安全读取当前路由状态，并自动响应 URL 变化，是构建动态路由交互的关键工具
+     
+     + useSearchParams（新增的）：获取问号传递参点信息，获取结果是一个 URLSearchParams 对象
+     + useParams（v5 中也有）：获取路径参数匹配的信息
+     + useMatch (pathname) -> 代替 v5 中的 useRouteMatch（v5 中的这个 Hook 很有用，可以基于 params 获取路径参数匹配的信息；但在 v6 中，这个 Hook 需要我们自己传递地址，而且 params 中也不能获取匹配的信息，用得比较少了！！
+     ```
 
 # 企业级封装fetch请求库
 
