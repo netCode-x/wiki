@@ -1705,10 +1705,10 @@ xml
 >
 > - ```java
 >   package com.captcha.api.config;
->   
+>     
 >   import org.springframework.context.annotation.ComponentScan;
 >   import org.springframework.context.annotation.Configuration;
->   
+>     
 >   @Configuration
 >   @ComponentScan("com.captcha.api")
 >   public class CaptchaAutoConfiguration {
@@ -1829,17 +1829,27 @@ $ nvm list available // 显示所有可以下载的版本
 
 ## pip 
 
-配置全局镜像源
+安装 python : https://www.python.org/downloads/
+
+配置环境加速器
 
 ```cmd
-pip config set global.index-url https://pypi.mirrors.ustc.edu.cn/simple/   |   https://mirrors.aliyun.com/pypi/simple/
+pip config set global.index-url https://pypi.mirrors.ustc.edu.cn/simple/   or   https://mirrors.aliyun.com/pypi/simple/
 ```
 
 
 
-***
+这条命令会安装 Jupyter Notebook 及其所有依赖项。如果下载速度慢，可以临时指定国内镜像源来加速： 
 
+```
+python -m pip install jupyter
+or
+python -m pip install jupyter -i https://pypi.tuna.tsinghua.edu.cn/simple
 
+验证： jupyter notebook
+```
+
+Anaconda 如何安装 ： https://www.anaconda.com/download   or  https://repo.anaconda.com/archive/
 
 
 
@@ -2461,8 +2471,6 @@ def sleep():
 ## 选择 NumPy 的原因及其工作原理
 
 > 多维数组是 NumPy 库的中心数据结构，通常代表值的网格。NumPy 的 ndarray 是一个同构的 n 维数组对象，描述了类似类型的元素或项的集合。在这些 [ndarrays](https://numpy.org/doc/stable/reference/arrays.html) 中，每个项都包含大小相同的内存块，且每个内存块都采用同一识别方式。这能够高效、快速、轻松地处理科学计算的数据
-
-![img](./assets/img-1.png)
 
 NumPy 数组运算速度比 Python Lists 要快，因为 NumPy 数组是类似数据类型的编译，并且在内存中密集打包。相比之下，Python Lists 可以具有不同的数据类型，在系统执行计算时会增加对这些数据类型的限制。
 
